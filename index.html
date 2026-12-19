@@ -436,7 +436,7 @@ async function galleryAdmin(id) {
     ${g.submitted_at ? `<div class="note"><b>${esc(g.client_name || "Kunde")}</b> hat die Auswahl am ${new Date(g.submitted_at).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })} abgeschickt.${g.client_note ? "\n\n" + esc(g.client_note) : ""}</div>` : ""}
     <div class="drop" id="drop">
       <div style="font-size:17px;color:var(--text)">Fotos hierher ziehen oder <button class="btn small" id="pickf">Fotos auswählen</button></div>
-      <div style="margin-top:8px;font-size:13px">JPG, PNG oder HEIC (Safari). Für die Galerie wird eine Web-Version (max. 2560 px) erstellt.</div>
+      <div style="margin-top:8px;font-size:13px">JPG, PNG oder HEIC (Safari). Für die Galerie wird eine komprimierte Vorschau in 1080p (max. 1920 px lange Seite) erstellt.</div>
       <label class="check" style="justify-content:center"><input type="checkbox" id="orig"> Originaldateien zusätzlich für den Download speichern (braucht viel mehr Speicher)</label>
       <input type="file" id="files" accept="image/*" multiple class="hide">
       <div class="prog hide" id="prog"><div></div></div><div class="muted" id="ptxt" style="font-size:13px;margin-top:6px"></div>
@@ -519,7 +519,7 @@ async function galleryAdmin(id) {
   }
   async function uploadOne(f, sort, keepOrig) {
     const bmp = await createImageBitmap(f);
-    const web = await toJpeg(bmp, 2560, .88), thumb = await toJpeg(bmp, 720, .8);
+    const web = await toJpeg(bmp, 1920, .8), thumb = await toJpeg(bmp, 480, .72);
     const pid = crypto.randomUUID(), dir = g.id + "/" + pid;
     const put = (path, body, type) => sb.storage.from(BUCKET).upload(path, body, { contentType: type, cacheControl: "31536000", upsert: false }).then(r => { if (r.error) throw r.error; });
     await put(dir + ".jpg", web.blob, "image/jpeg");
