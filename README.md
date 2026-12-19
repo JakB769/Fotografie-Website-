@@ -7,6 +7,6 @@ Seite: https://jakb769.github.io/Fotografie-Website-/
 
 Technik:
 - Daten und Login: Supabase-Projekt „Fotografie“ (`aziebljrutkglavifpyt`, Frankfurt).
-- Fotos: Cloudflare R2, Bucket `fotogalerie` (EU). Öffentliche Adresse steht in `R2PUB` in `index.html`.
+- Fotos: Supabase-Speicher, Bucket `fotos` (1 GB gratis). Optional später Cloudflare R2: Bucket `fotogalerie` anlegen, Secrets setzen und die öffentliche Adresse in `R2PUB` in `index.html` eintragen.
 - Uploads und Löschen laufen über die Edge Function `r2` (`supabase/functions/r2`). Sie prüft, ob der Aufrufer Fotograf ist, und hat die geheimen R2-Schlüssel als Secrets (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, optional `R2_BUCKET`).
 - Der erste registrierte Account wird automatisch Fotograf.
