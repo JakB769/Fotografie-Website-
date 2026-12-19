@@ -313,8 +313,8 @@ async function clientView(token) {
   if (dlBtn) dlBtn.onclick = () => downloadZip(g.photos.filter(p => filter === "pick" ? p.picked : true), g.title, dlBtn);
 }
 
-async function downloadZip(list, title, btn) {
-  if (!list.length) return toast("Keine Fotos zum Herunterladen");
+async function downloadZip(list, title, btn, extra = {}, folder = "") {
+  if (!list.length && !Object.keys(extra).length) { toast("Keine Fotos zum Herunterladen"); return false; }
   const { default: JSZip } = await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm");
   const zip = new JSZip(), label = btn.textContent; btn.disabled = true;
   const used = new Set();
@@ -322,13 +322,17 @@ async function downloadZip(list, title, btn) {
     const p = list[i]; btn.textContent = `Lädt ${i + 1}/${list.length} …`;
     let name = p.orig_path ? p.filename : baseName(p.filename) + ".jpg";
     while (used.has(name)) name = "_" + name; used.add(name);
-    const r = await fetch(pub(p.orig_path || p.path)); zip.file(name, await r.blob());
+    const r = await fetch(pub(p.orig_path || p.path));
+    if (!r.ok) { btn.textContent = label; btn.disabled = false; toast(`Fehler bei ${p.filename}, nichts gespeichert`); return false; }
+    zip.file(folder + name, await r.blob());
   }
+  for (const [n, c] of Object.entries(extra)) zip.file(n, c);
   btn.textContent = "Packt ZIP …";
   const blob = await zip.generateAsync({ type: "blob" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = (title || "Fotos").replace(/[\\/:*?"<>|]/g, "") + ".zip"; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   btn.textContent = label; btn.disabled = false;
+  return true;
 }
 
 /* ---------- Fotograf: Anmeldung ---------- */
@@ -392,6 +396,7 @@ async function galleriesList() {
     c.innerHTML = `<div class="cov" style="${ph[0] ? `background-image:url('${pub(ph[0].thumb_path)}')` : ""}"></div><div class="bd">
       <h3>${esc(g.title)}</h3><div class="muted" style="font-size:14px;margin-bottom:8px">${esc(g.customer_name || "")}</div>
       <div class="row" style="gap:6px"><span class="badge">${ph.length} Fotos</span><span class="badge">♥ ${picked}</span><span class="badge">★ ${rated}</span>
+      ${g.backed_up_at ? `<span class="badge">Backup ✓</span>` : ""}
       ${g.submitted_at ? `<span class="badge ok">abgeschickt ${new Date(g.submitted_at).toLocaleDateString("de-DE")}</span>` : ""}</div></div>`;
     c.onclick = () => location.hash = "g=" + g.id;
     gl.append(c);
@@ -428,7 +433,8 @@ async function galleryAdmin(id) {
   const link = clientLink(g);
   app.innerHTML = topBar(true) + `
     <div class="row" style="align-items:flex-end;margin-bottom:6px"><div><h1 style="margin:0">${esc(g.title)}</h1><div class="muted">${esc(g.customer_name || "")}${g.allow_download ? "" : " · Download für Kunden aus"}</div></div>
-      <span class="spacer"></span><button class="btn small" id="edit">Bearbeiten</button><button class="btn small danger" id="delg">Löschen</button></div>
+      <span class="spacer"></span><button class="btn small" id="edit">Bearbeiten</button><button class="btn small" id="bak">⬇ Backup</button><button class="btn small danger" id="delg">Backup &amp; Löschen</button></div>
+    <div class="muted" id="bakinfo" style="font-size:13px;margin-top:6px"></div>
     <div class="card" style="margin:18px 0">
       <div class="muted" style="font-size:14px;margin-bottom:8px">Link für deinen Kunden. Wer den Link hat, sieht die Galerie, ein Konto braucht er nicht.</div>
       <div class="linkbox"><code>${esc(link)}</code><button class="btn small" id="cp">Kopieren</button>${navigator.share ? `<button class="btn small" id="sh">Teilen</button>` : ""}<a class="btn small" href="${esc(link)}" target="_blank" rel="noopener">Öffnen</a></div>
@@ -448,11 +454,43 @@ async function galleryAdmin(id) {
   $("#edit").onclick = () => galleryDialog(g);
   $("#cp").onclick = () => navigator.clipboard.writeText(link).then(() => toast("Link kopiert"));
   if ($("#sh")) $("#sh").onclick = () => navigator.share({ title: g.title, text: `Deine Fotos: ${g.title}`, url: link }).catch(() => {});
-  $("#delg").onclick = async () => {
-    if (!confirm(`Galerie „${g.title}“ mit allen Fotos und Bewertungen endgültig löschen?`)) return;
-    const paths = photos.flatMap(p => [p.path, p.thumb_path, p.orig_path].filter(Boolean));
-    for (let i = 0; i < paths.length; i += 100) await sb.storage.from(BUCKET).remove(paths.slice(i, i + 100));
-    await sb.from("galleries").delete().eq("id", g.id); location.hash = "";
+  /* Backup: ZIP mit allen Fotos + Bewertungen. Löschen geht erst nach einem Backup. */
+  const fmt = d => new Date(d).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+  const bakInfo = () => { $("#bakinfo").textContent = g.backed_up_at ? `Letztes Backup: ${fmt(g.backed_up_at)}` : "Noch kein Backup heruntergeladen."; };
+  bakInfo();
+  const csvCell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  async function backup(btn) {
+    const rows = [["Datei", "Sterne", "Ausgewählt", "Kommentar"], ...photos.map(p => [p.filename, p.stars || "", p.picked ? "ja" : "", p.comment || ""])];
+    const picked = photos.filter(p => p.picked).map(p => baseName(p.filename));
+    const info = [`Galerie: ${g.title}`, `Kunde: ${g.customer_name || ""}`, `Fotos: ${photos.length}`, `Ausgewählt: ${picked.length}`,
+      g.submitted_at ? `Abgeschickt von ${g.client_name || "Kunde"} am ${fmt(g.submitted_at)}` : "Noch nicht abgeschickt",
+      g.client_note ? `\nNachricht vom Kunden:\n${g.client_note}` : "", `\nBackup erstellt: ${fmt(new Date())}`].join("\n");
+    const ok = await downloadZip(photos, "Backup " + g.title, btn, {
+      "bewertungen.csv": "\ufeff" + rows.map(r => r.map(csvCell).join(";")).join("\r\n"),
+      "auswahl.txt": picked.join(", "),
+      "info.txt": info }, "fotos/");
+    if (ok) { const now = new Date().toISOString(); await sb.from("galleries").update({ backed_up_at: now }).eq("id", g.id); g.backed_up_at = now; bakInfo(); }
+    return ok;
+  }
+  $("#bak").onclick = e => backup(e.currentTarget);
+  $("#delg").onclick = () => {
+    const d = document.createElement("div"); d.className = "dlg";
+    d.innerHTML = `<div class="card"><h2>Galerie löschen</h2>
+      <p class="muted">„${esc(g.title)}“ mit ${photos.length} Fotos, allen Bewertungen und dem Kundenlink wird endgültig gelöscht. Vorher lädst du ein Backup als ZIP herunter: alle Fotos, eine Tabelle mit Sternen, Auswahl und Kommentaren (bewertungen.csv), die Dateinamen der Auswahl und die Nachricht des Kunden.</p>
+      <div class="row"><button class="btn primary" id="b1">⬇ 1. Backup herunterladen</button><span class="muted" id="bst" style="font-size:14px"></span></div>
+      <label class="check"><input type="checkbox" id="b2" disabled> 2. Ich habe die ZIP-Datei geöffnet und sicher gespeichert.</label>
+      <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" id="cx">Abbrechen</button><button class="btn danger" id="b3" disabled>3. Endgültig löschen</button></div></div>`;
+    document.body.append(d);
+    const b1 = d.querySelector("#b1"), b2 = d.querySelector("#b2"), b3 = d.querySelector("#b3");
+    d.querySelector("#cx").onclick = () => d.remove();
+    b1.onclick = async () => { if (await backup(b1)) { d.querySelector("#bst").textContent = "✓ Backup heruntergeladen"; b2.disabled = false; } };
+    b2.onchange = () => { b3.disabled = !b2.checked; };
+    b3.onclick = async () => {
+      b3.disabled = true; b3.textContent = "Löscht …";
+      const paths = photos.flatMap(p => [p.path, p.thumb_path, p.orig_path].filter(Boolean));
+      for (let i = 0; i < paths.length; i += 100) await sb.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+      await sb.from("galleries").delete().eq("id", g.id); d.remove(); toast("Galerie gelöscht"); location.hash = "";
+    };
   };
 
   const shown = () => photos.filter(p => filter === "all" ? true : filter === "pick" ? p.picked : filter === "c" ? !!p.comment : p.stars >= +filter);
