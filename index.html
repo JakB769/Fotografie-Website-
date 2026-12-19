@@ -10,26 +10,26 @@
 :root{
   --text:#f4f7ff;--muted:rgba(226,234,255,.68);
   --blue:#5aa9ff;--blue2:#2f6fe0;--gold:#ffd25e;--gold2:#f5a524;--pick:#5aa9ff;--accent:#ffd25e;
-  --glass:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.05));
-  --glass-strong:linear-gradient(145deg,rgba(255,255,255,.24),rgba(255,255,255,.09));
-  --line:rgba(255,255,255,.22);--hair:rgba(255,255,255,.12);
-  --shine:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.08),inset 0 0 0 1px rgba(255,255,255,.06);
-  --drop:0 18px 40px rgba(3,10,35,.38);
-  --blur:blur(24px) saturate(180%);
+  --glass:linear-gradient(145deg,rgba(58,72,110,.74),rgba(30,40,70,.70));
+  --glass-strong:linear-gradient(145deg,rgba(76,92,134,.80),rgba(42,54,90,.76));
+  --line:rgba(255,255,255,.14);--hair:rgba(255,255,255,.09);
+  --shine:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.03);
+  --drop:0 18px 40px rgba(2,6,20,.5);
+  --blur:blur(40px) saturate(130%);
   --r:22px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{background:#0a1430}
+html{background:#070e24}
 html,body{margin:0;color:var(--text);min-height:100%;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
 /* farbiger Hintergrund in Blau und Gelb, durch den das Glas schimmert */
 body::before{content:"";position:fixed;inset:-10%;z-index:-2;
   background:
-    radial-gradient(55% 50% at 8% 6%,rgba(90,169,255,.55) 0%,transparent 70%),
-    radial-gradient(45% 45% at 92% 18%,rgba(255,210,94,.42) 0%,transparent 70%),
-    radial-gradient(60% 55% at 85% 95%,rgba(47,111,224,.55) 0%,transparent 70%),
-    radial-gradient(45% 40% at 12% 92%,rgba(245,165,36,.30) 0%,transparent 70%),
-    linear-gradient(160deg,#0d1c46 0%,#0a1433 55%,#0b1838 100%);
+    radial-gradient(55% 50% at 8% 6%,rgba(70,140,230,.38) 0%,transparent 70%),
+    radial-gradient(45% 45% at 92% 18%,rgba(240,190,80,.26) 0%,transparent 70%),
+    radial-gradient(60% 55% at 85% 95%,rgba(40,95,200,.36) 0%,transparent 70%),
+    radial-gradient(45% 40% at 12% 92%,rgba(230,150,40,.18) 0%,transparent 70%),
+    linear-gradient(160deg,#0a1532 0%,#070e24 55%,#08112a 100%);
   animation:drift 40s ease-in-out infinite alternate}
 @keyframes drift{to{transform:translate(3%,-2%) scale(1.06)}}
 @media(prefers-reduced-motion:reduce){body::before{animation:none}}
@@ -91,7 +91,7 @@ label.f{display:block;margin:12px 0 6px;font-size:14px;color:var(--muted)}
 .tile img.ld{opacity:1}
 .tile:hover img{transform:scale(1.04)}
 .tile .ov{position:absolute;inset:auto 6px 6px 6px;padding:7px 10px;display:flex;align-items:center;gap:4px;font-size:13px;border-radius:12px;
-  background:linear-gradient(145deg,rgba(10,20,48,.5),rgba(10,20,48,.32));border:1px solid rgba(255,255,255,.14);
+  background:linear-gradient(145deg,rgba(28,38,66,.78),rgba(20,28,52,.72));border:1px solid rgba(255,255,255,.10);
   -webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%)}
 .tile .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
 .tile .pk{position:absolute;top:8px;right:8px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(10,20,48,.35);
@@ -127,7 +127,7 @@ label.f{display:block;margin:12px 0 6px;font-size:14px;color:var(--muted)}
 
 /* Dialog */
 .dlg{position:fixed;inset:0;z-index:60;background:rgba(5,10,30,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:grid;place-items:center;padding:16px}
-.dlg .card{width:min(520px,100%);max-height:90vh;overflow:auto;background:linear-gradient(145deg,rgba(40,60,110,.72),rgba(20,32,70,.66))}
+.dlg .card{width:min(520px,100%);max-height:90vh;overflow:auto;background:linear-gradient(145deg,rgba(52,66,104,.9),rgba(28,38,68,.88))}
 
 /* Admin */
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
@@ -442,7 +442,7 @@ async function galleryAdmin(id) {
     ${g.submitted_at ? `<div class="note"><b>${esc(g.client_name || "Kunde")}</b> hat die Auswahl am ${new Date(g.submitted_at).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })} abgeschickt.${g.client_note ? "\n\n" + esc(g.client_note) : ""}</div>` : ""}
     <div class="drop" id="drop">
       <div style="font-size:17px;color:var(--text)">Fotos hierher ziehen oder <button class="btn small" id="pickf">Fotos auswählen</button></div>
-      <div style="margin-top:8px;font-size:13px">JPG, PNG oder HEIC (Safari). Für die Galerie wird eine komprimierte Vorschau in 1080p (max. 1920 px lange Seite) erstellt.</div>
+      <div style="margin-top:8px;font-size:13px">JPG, PNG oder HEIC (Safari). Für die Galerie wird eine komprimierte Vorschau in 1080p (max. 1920 px lange Seite) erstellt, alle Metadaten (EXIF, IPTC, XMP, Copyright) werden übernommen. Bei HEIC/PNG wird automatisch das Original mitgespeichert.</div>
       <label class="check" style="justify-content:center"><input type="checkbox" id="orig"> Originaldateien zusätzlich für den Download speichern (braucht viel mehr Speicher)</label>
       <input type="file" id="files" accept="image/*" multiple class="hide">
       <div class="prog hide" id="prog"><div></div></div><div class="muted" id="ptxt" style="font-size:13px;margin-top:6px"></div>
@@ -535,8 +535,10 @@ async function galleryAdmin(id) {
   ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", e => upload([...e.dataTransfer.files].filter(f => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name))));
 
+  let metaFallback = [];
   async function upload(files) {
     if (!files.length) return;
+    metaFallback = [];
     const keepOrig = $("#orig").checked, prog = $("#prog"), bar = prog.firstElementChild, ptxt = $("#ptxt");
     prog.classList.remove("hide"); let done = 0, failed = [];
     const base = photos.length; files.sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
@@ -551,13 +553,18 @@ async function galleryAdmin(id) {
       }
     };
     await Promise.all([worker(), worker(), worker()]);
-    ptxt.textContent = failed.length ? `Fertig, aber ${failed.length} Foto(s) gingen nicht: ${failed.join(", ")}` : `${files.length} Foto(s) hochgeladen.`;
+    ptxt.textContent = (failed.length ? `Fertig, aber ${failed.length} Foto(s) gingen nicht: ${failed.join(", ")}` : `${files.length} Foto(s) hochgeladen, Metadaten übernommen.`)
+      + (metaFallback.length ? ` Bei ${metaFallback.length} Datei(en) (${metaFallback.join(", ")}) ging das nicht, dort wurde das Original mit allen Metadaten gespeichert und wird beim Download verwendet.` : "");
     setTimeout(() => prog.classList.add("hide"), 1500);
     load();
   }
   async function uploadOne(f, sort, keepOrig) {
     const bmp = await createImageBitmap(f);
     const web = await toJpeg(bmp, 1920, .8), thumb = await toJpeg(bmp, 480, .72);
+    // Metadaten (EXIF, IPTC, XMP, Kommentare) aus dem Original in die Vorschau übernehmen.
+    // Klappt das nicht (z. B. HEIC/PNG), wird das Original immer mitgespeichert, damit nichts verloren geht.
+    try { web.blob = await withMeta(f, web.blob); }
+    catch (e) { console.warn("Metadaten nicht übertragbar, Original wird gespeichert:", f.name, e); keepOrig = true; metaFallback.push(f.name); }
     const pid = crypto.randomUUID(), dir = g.id + "/" + pid;
     const put = (path, body, type) => sb.storage.from(BUCKET).upload(path, body, { contentType: type, cacheControl: "31536000", upsert: false }).then(r => { if (r.error) throw r.error; });
     await put(dir + ".jpg", web.blob, "image/jpeg");
@@ -569,6 +576,46 @@ async function galleryAdmin(id) {
     bmp.close && bmp.close();
   }
   load();
+}
+
+/* ---------- Metadaten erhalten ---------- */
+// Zerlegt ein JPEG in seine Segmente bis zum Bildanfang (SOS).
+function jpegParts(u) {
+  if (u[0] !== 0xFF || u[1] !== 0xD8) throw new Error("kein JPEG");
+  const segs = []; let i = 2;
+  while (i < u.length) {
+    if (u[i] !== 0xFF) throw new Error("JPEG-Struktur defekt");
+    const m = u[i + 1];
+    if (m === 0xFF) { i++; continue; }
+    if (m === 0xDA) return { segs, rest: u.subarray(i) };
+    if ((m >= 0xD0 && m <= 0xD7) || m === 0x01) { i += 2; continue; }
+    const len = (u[i + 2] << 8) | u[i + 3];
+    segs.push({ m, b: u.subarray(i, i + 2 + len) }); i += 2 + len;
+  }
+  throw new Error("kein Bildteil gefunden");
+}
+// APP1 = EXIF + XMP, APP13 = IPTC (Copyright, Urheber, Nutzungsrechte), COM = Kommentar.
+// Das Farbprofil (APP2) bleibt beim neu berechneten Bild, weil die Pixel schon in sRGB umgerechnet sind.
+const META = new Set([0xE1, 0xED, 0xFE]);
+// Die Vorschau ist schon richtig gedreht, darum EXIF-Ausrichtung auf 1 (normal) setzen.
+function fixOrientation(seg) {
+  const b = seg.slice(), dv = new DataView(b.buffer);
+  if (String.fromCharCode(...b.subarray(4, 10)) !== "Exif\0\0") return b;
+  const t = 10, le = dv.getUint16(t) === 0x4949, ifd = t + dv.getUint32(t + 4, le), n = dv.getUint16(ifd, le);
+  for (let k = 0; k < n; k++) { const e = ifd + 2 + k * 12; if (dv.getUint16(e, le) === 0x0112) dv.setUint16(e + 8, 1, le); }
+  return b;
+}
+async function withMeta(origFile, newBlob) {
+  const src = jpegParts(new Uint8Array(await origFile.arrayBuffer()));
+  const meta = src.segs.filter(s => META.has(s.m)).map(s => s.m === 0xE1 ? fixOrientation(s.b) : s.b);
+  const dst = jpegParts(new Uint8Array(await newBlob.arrayBuffer()));
+  const keep = dst.segs.filter(s => !META.has(s.m) && s.m !== 0xE0).map(s => s.b);
+  const out = new Blob([new Uint8Array([0xFF, 0xD8]), ...meta, ...keep, dst.rest], { type: "image/jpeg" });
+  // Gegenprobe: stecken alle Metadaten-Segmente unverändert im Ergebnis?
+  const chk = jpegParts(new Uint8Array(await out.arrayBuffer())).segs.filter(s => META.has(s.m));
+  const same = chk.length === meta.length && chk.every((s, i) => s.b.length === meta[i].length && s.b.every((v, j) => v === meta[i][j]));
+  if (!same) throw new Error("Gegenprobe fehlgeschlagen");
+  return out;
 }
 
 function toJpeg(bmp, max, q) {
