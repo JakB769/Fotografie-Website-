@@ -186,14 +186,30 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const SB = "https://aziebljrutkglavifpyt.supabase.co";
 const SBK = "sb_publishable_AkyChMsFoYxUoc_spAIYCA_qaFpfDaS";
 const sb = createClient(SB, SBK);
-const BUCKET = "fotos";
-const pub = p => `${SB}/storage/v1/object/public/${BUCKET}/${p.split("/").map(encodeURIComponent).join("/")}`;
+// Fotos liegen in Cloudflare R2. Öffentliche Adresse des Buckets (r2.dev oder eigene Domain):
+const R2PUB = "";
+const pub = p => `${R2PUB}/${p.split("/").map(encodeURIComponent).join("/")}`;
+// Uploads/Löschen laufen über die Server-Funktion "r2", die die geheimen R2-Schlüssel hat.
+async function r2(action, keys) {
+  const { data, error } = await sb.functions.invoke("r2", { body: { action, keys } });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
+  return data;
+}
+const dlName = p => p.orig_path ? p.filename : baseName(p.filename) + ".jpg";
+async function dlOne(p, btn) {
+  const label = btn && btn.textContent; if (btn) { btn.textContent = "Lädt …"; btn.style.pointerEvents = "none"; }
+  try {
+    const r = await fetch(pub(p.orig_path || p.path)); if (!r.ok) throw new Error(r.status);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = dlName(p); a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch { toast("Download hat nicht geklappt"); }
+  if (btn) { btn.textContent = label; btn.style.pointerEvents = ""; }
+}
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const starsTxt = n => n ? `<span class="st">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>` : "";
 function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2200); }
-const dlUrl = (p, name) => pub(p) + "?download=" + encodeURIComponent(name);
 const baseName = f => f.replace(/\.[^.]+$/, "");
 function fade(img) { const f = () => img.classList.add("ld"); img.complete ? f() : img.addEventListener("load", f); }
 
@@ -216,8 +232,10 @@ function drawLB() {
   pk.disabled = !LB.opts.editable;
   const c = $("#lbcomment"); c.value = p.comment || ""; c.readOnly = !LB.opts.editable;
   c.classList.toggle("hide", !LB.opts.editable && !p.comment);
+  const noRate = LB.opts.noRate; st.classList.toggle("hide", !!noRate); pk.classList.toggle("hide", !!noRate); if (noRate) c.classList.add("hide");
+  $("#lb .lbbot").classList.toggle("hide", !!noRate);
   const dl = $("#lbdl");
-  if (LB.opts.download) { dl.classList.remove("hide"); dl.href = dlUrl(p.orig_path || p.path, p.orig_path ? p.filename : baseName(p.filename) + ".jpg"); }
+  if (LB.opts.download) { dl.classList.remove("hide"); dl.removeAttribute("href"); dl.onclick = () => dlOne(p, dl); }
   else dl.classList.add("hide");
   // Nachbarbilder vorladen
   [LB.i + 1, LB.i - 1].forEach(j => { const q = LB.list[j]; if (q) new Image().src = pub(q.path); });
@@ -245,6 +263,9 @@ async function clientView(token) {
   const { data, error } = await sb.rpc("client_gallery", { p_token: token });
   if (error || !data) { app.innerHTML = `<div class="center"><div><h1>Galerie nicht gefunden</h1><p class="muted">Bitte prüfe den Link oder frag beim Fotografen nach.</p></div></div>`; return; }
   const g = data; let filter = "all";
+  const all = g.photos, sel = all.filter(p => p.kind !== "final"), fin = all.filter(p => p.kind === "final");
+  let section = fin.length ? "final" : "sel";
+  g.photos = sel;
   document.title = g.title + " · Fotogalerie";
   const save = async (p, patch) => {
     Object.assign(p, patch);
@@ -256,21 +277,46 @@ async function clientView(token) {
 
   app.innerHTML = `
     <div class="hero">
-      <div class="brand">Deine Fotoauswahl</div>
+      <div class="brand" id="kicker">Deine Fotoauswahl</div>
       <h1>${esc(g.title)}</h1>
       ${g.customer_name ? `<div class="muted">für ${esc(g.customer_name)}</div>` : ""}
       ${g.message ? `<p>${esc(g.message)}</p>` : ""}
-      <p class="muted" style="font-size:14px">Tippe auf ein Foto, um es groß zu sehen. Mit <b>♡</b> wählst du ein Foto aus, mit den <b>Sternen</b> bewertest du es (1 – 5). Alles wird sofort gespeichert. Am Ende auf <b>„Auswahl abschicken“</b> tippen.</p>
+      ${fin.length ? `<div class="chips" id="sect" style="margin-top:16px"></div>` : ""}
+      <p class="muted" style="font-size:14px" id="howto">Tippe auf ein Foto, um es groß zu sehen. Mit <b>♡</b> wählst du ein Foto aus, mit den <b>Sternen</b> bewertest du es (1 – 5). Alles wird sofort gespeichert. Am Ende auf <b>„Auswahl abschicken“</b> tippen.</p>
     </div>
     <div class="bar"><div class="row">
       <div class="chips" id="chips"></div><div class="spacer"></div>
       <span class="muted" id="cnt"></span>
-      ${g.allow_download ? `<button class="btn small" id="dlall">⬇ Alle herunterladen</button>` : ""}
+      <button class="btn small hide" id="dlall">⬇ Alle herunterladen</button>
     </div></div>
     <div class="grid" id="grid"></div>
     <button class="btn primary fab" id="send">Auswahl abschicken</button>`;
 
+  function renderFinal() {
+    $("#chips").innerHTML = `<span class="chip on">${fin.length} fertige Fotos</span>`;
+    $("#cnt").textContent = "";
+    const grid = $("#grid"); grid.innerHTML = "";
+    fin.forEach((p, i) => {
+      const t = document.createElement("div"); t.className = "tile";
+      t.innerHTML = `<img loading="lazy" src="${pub(p.thumb_path)}" alt="${esc(p.filename)}"><div class="ov"><span class="nm">${esc(p.filename)}</span></div>`;
+      fade(t.querySelector("img"));
+      t.onclick = () => openLB(fin, i, { editable: false, noRate: true, download: true, rate: async () => {}, onClose: () => {} });
+      grid.append(t);
+    });
+  }
+  function render() {
+    const isFin = section === "final";
+    if ($("#sect")) $("#sect").innerHTML = [["final", `✓ Fertige Fotos ${fin.length}`], ["sel", `Erstauswahl ${sel.length}`]]
+      .map(([k, t]) => `<button class="chip ${section === k ? "on" : ""}" data-s="${k}">${t}</button>`).join("");
+    $("#kicker").textContent = isFin ? "Deine fertigen Fotos" : "Deine Fotoauswahl";
+    $("#howto").innerHTML = isFin ? "Hier sind deine fertig bearbeiteten Fotos in voller Auflösung. Tippe auf ein Foto, um es groß zu sehen und einzeln zu laden, oder lade alle auf einmal herunter."
+      : "Tippe auf ein Foto, um es groß zu sehen. Mit <b>♡</b> wählst du ein Foto aus, mit den <b>Sternen</b> bewertest du es (1 – 5). Alles wird sofort gespeichert. Am Ende auf <b>„Auswahl abschicken“</b> tippen.";
+    $("#send").classList.toggle("hide", isFin);
+    $("#dlall").classList.toggle("hide", !(isFin || g.allow_download));
+    isFin ? renderFinal() : renderGrid();
+  }
   function renderGrid() {
+    if (section === "final") return renderFinal();
     const picked = g.photos.filter(p => p.picked).length, rated = g.photos.filter(p => p.stars).length;
     $("#chips").innerHTML = [["all", `Alle ${g.photos.length}`], ["pick", `♥ Ausgewählt ${picked}`], ["rated", `★ Bewertet ${rated}`], ["open", "Noch offen"]]
       .map(([k, t]) => `<button class="chip ${filter === k ? "on" : ""}" data-f="${k}">${t}</button>`).join("");
@@ -290,7 +336,7 @@ async function clientView(token) {
     });
   }
   $("#chips").onclick = e => { const f = e.target.closest("[data-f]"); if (f) { filter = f.dataset.f; renderGrid(); } };
-  renderGrid();
+  if ($("#sect")) $("#sect").onclick = e => { const f = e.target.closest("[data-s]"); if (f) { section = f.dataset.s; render(); } };
 
   $("#send").onclick = () => {
     const picked = g.photos.filter(p => p.picked).length;
@@ -313,28 +359,42 @@ async function clientView(token) {
   };
 
   const dlBtn = $("#dlall");
-  if (dlBtn) dlBtn.onclick = () => downloadZip(g.photos.filter(p => filter === "pick" ? p.picked : true), g.title, dlBtn);
+  dlBtn.onclick = () => section === "final" ? downloadZip(fin, g.title + " - fertige Fotos", dlBtn)
+    : downloadZip(g.photos.filter(p => filter === "pick" ? p.picked : true), g.title, dlBtn);
+  render();
 }
 
+// Lädt Fotos als ZIP. Große Mengen (z. B. 500 Hochzeitsfotos à 10 MB) werden in Teile zu je ca. 300 MB aufgeteilt,
+// damit der Browser (vor allem am iPhone) nicht abstürzt. Die Dateien werden unverändert verpackt (Metadaten bleiben).
+const ZIP_PART = 300 * 1024 * 1024;
 async function downloadZip(list, title, btn, extra = {}, folder = "") {
   if (!list.length && !Object.keys(extra).length) { toast("Keine Fotos zum Herunterladen"); return false; }
   const { default: JSZip } = await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm");
-  const zip = new JSZip(), label = btn.textContent; btn.disabled = true;
-  const used = new Set();
+  const label = btn.textContent; btn.disabled = true;
+  const name0 = (title || "Fotos").replace(/[\\/:*?"<>|]/g, "");
+  const total = list.reduce((n, p) => n + (p.bytes || 0), 0), multi = total > ZIP_PART;
+  const used = new Set(); let zip = new JSZip(), size = 0, part = 1;
+  const save = async () => {
+    btn.textContent = multi ? `Packt Teil ${part} …` : "Packt ZIP …";
+    const blob = await zip.generateAsync({ type: "blob" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name0 + (multi ? ` (Teil ${part})` : "") + ".zip"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 120000);
+    zip = new JSZip(); size = 0; part++;
+  };
+  for (const [n, c] of Object.entries(extra)) zip.file(n, c);
   for (let i = 0; i < list.length; i++) {
     const p = list[i]; btn.textContent = `Lädt ${i + 1}/${list.length} …`;
-    let name = p.orig_path ? p.filename : baseName(p.filename) + ".jpg";
-    while (used.has(name)) name = "_" + name; used.add(name);
+    const dir = p.zipDir ?? folder; let name = dlName(p);
+    while (used.has(dir + name)) name = "_" + name; used.add(dir + name);
     const r = await fetch(pub(p.orig_path || p.path));
-    if (!r.ok) { btn.textContent = label; btn.disabled = false; toast(`Fehler bei ${p.filename}, nichts gespeichert`); return false; }
-    zip.file(folder + name, await r.blob());
+    if (!r.ok) { btn.textContent = label; btn.disabled = false; toast(`Fehler bei ${p.filename}, Download abgebrochen`); return false; }
+    const b = await r.blob();
+    if (size && size + b.size > ZIP_PART) await save();
+    zip.file(dir + name, b); size += b.size;
   }
-  for (const [n, c] of Object.entries(extra)) zip.file(n, c);
-  btn.textContent = "Packt ZIP …";
-  const blob = await zip.generateAsync({ type: "blob" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = (title || "Fotos").replace(/[\\/:*?"<>|]/g, "") + ".zip"; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  await save();
   btn.textContent = label; btn.disabled = false;
+  if (part > 2) toast(`${part - 1} ZIP-Dateien heruntergeladen`);
   return true;
 }
 
@@ -418,7 +478,7 @@ function galleryDialog(g) {
     <label class="f">Titel</label><input type="text" id="gt" placeholder="z. B. Hochzeit Anna & Tom" value="${esc(g?.title)}">
     <label class="f">Kunde</label><input type="text" id="gc" placeholder="Name des Kunden" value="${esc(g?.customer_name)}">
     <label class="f">Nachricht an den Kunden (optional)</label><textarea id="gm" placeholder="z. B. Bitte wählt bis Ende des Monats eure 30 Favoriten aus.">${esc(g?.message)}</textarea>
-    <label class="check"><input type="checkbox" id="gd" ${!g || g.allow_download ? "checked" : ""}> Kunde darf Fotos herunterladen</label>
+    <label class="check"><input type="checkbox" id="gd" ${!g || g.allow_download ? "checked" : ""}> Kunde darf die Erstauswahl herunterladen (fertige Fotos immer)</label>
     <div class="err" id="gerr"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="cx">Abbrechen</button><button class="btn primary" id="ok">${g ? "Speichern" : "Anlegen"}</button></div></div>`;
   document.body.append(d); d.querySelector("#gt").focus();
@@ -438,7 +498,7 @@ async function galleryAdmin(id) {
   app.innerHTML = topBar(true) + `<p class="muted">Lädt …</p>`; bindTop();
   const { data: g, error } = await sb.from("galleries").select("*").eq("id", id).maybeSingle();
   if (error || !g) { app.innerHTML = topBar(true) + `<p class="err">Galerie nicht gefunden.</p>`; bindTop(); return; }
-  let photos = [], filter = "all";
+  let photos = [], filter = "all", section = "sel";
   const link = clientLink(g);
   app.innerHTML = topBar(true) + `
     <div class="row" style="align-items:flex-end;margin-bottom:6px"><div><h1 style="margin:0">${esc(g.title)}</h1><div class="muted">${esc(g.customer_name || "")}${g.allow_download ? "" : " · Download für Kunden aus"}</div></div>
@@ -449,10 +509,11 @@ async function galleryAdmin(id) {
       <div class="linkbox"><code>${esc(link)}</code><button class="btn small" id="cp">Kopieren</button>${navigator.share ? `<button class="btn small" id="sh">Teilen</button>` : ""}<a class="btn small" href="${esc(link)}" target="_blank" rel="noopener">Öffnen</a></div>
     </div>
     ${g.submitted_at ? `<div class="note"><b>${esc(g.client_name || "Kunde")}</b> hat die Auswahl am ${new Date(g.submitted_at).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })} abgeschickt.${g.client_note ? "\n\n" + esc(g.client_note) : ""}</div>` : ""}
+    <div class="chips" id="sect" style="margin:22px 0 12px"></div>
     <div class="drop" id="drop">
-      <div style="font-size:17px;color:var(--text)">Fotos hierher ziehen oder <button class="btn small" id="pickf">Fotos auswählen</button></div>
-      <div style="margin-top:8px;font-size:13px">JPG, PNG oder HEIC (Safari). Für die Galerie wird eine komprimierte Vorschau in 1080p (max. 1920 px lange Seite) erstellt, alle Metadaten (EXIF, IPTC, XMP, Copyright) werden übernommen. Bei HEIC/PNG wird automatisch das Original mitgespeichert.</div>
-      <label class="check" style="justify-content:center"><input type="checkbox" id="orig"> Originaldateien zusätzlich für den Download speichern (braucht viel mehr Speicher)</label>
+      <div style="font-size:17px;color:var(--text)"><span id="droptitle"></span> hierher ziehen oder <button class="btn small" id="pickf">Fotos auswählen</button></div>
+      <div style="margin-top:8px;font-size:13px" id="drophint"></div>
+      <label class="check" style="justify-content:center" id="origrow"><input type="checkbox" id="orig"> Originaldateien zusätzlich für den Download speichern (braucht mehr Speicher)</label>
       <input type="file" id="files" accept="image/*" multiple class="hide">
       <div class="prog hide" id="prog"><div></div></div><div class="muted" id="ptxt" style="font-size:13px;margin-top:6px"></div>
     </div>
@@ -469,12 +530,12 @@ async function galleryAdmin(id) {
   bakInfo();
   const csvCell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   async function backup(btn) {
-    const rows = [["Datei", "Sterne", "Ausgewählt", "Kommentar"], ...photos.map(p => [p.filename, p.stars || "", p.picked ? "ja" : "", p.comment || ""])];
+    const rows = [["Datei", "Sterne", "Ausgewählt", "Kommentar"], ...photos.filter(p => p.kind !== "final").map(p => [p.filename, p.stars || "", p.picked ? "ja" : "", p.comment || ""])];
     const picked = photos.filter(p => p.picked).map(p => baseName(p.filename));
     const info = [`Galerie: ${g.title}`, `Kunde: ${g.customer_name || ""}`, `Fotos: ${photos.length}`, `Ausgewählt: ${picked.length}`,
       g.submitted_at ? `Abgeschickt von ${g.client_name || "Kunde"} am ${fmt(g.submitted_at)}` : "Noch nicht abgeschickt",
       g.client_note ? `\nNachricht vom Kunden:\n${g.client_note}` : "", `\nBackup erstellt: ${fmt(new Date())}`].join("\n");
-    const ok = await downloadZip(photos, "Backup " + g.title, btn, {
+    const ok = await downloadZip(photos.map(p => ({ ...p, zipDir: p.kind === "final" ? "fertige-fotos/" : "erstauswahl/" })), "Backup " + g.title, btn, {
       "bewertungen.csv": "\ufeff" + rows.map(r => r.map(csvCell).join(";")).join("\r\n"),
       "auswahl.txt": picked.join(", "),
       "info.txt": info }, "fotos/");
@@ -497,23 +558,33 @@ async function galleryAdmin(id) {
     b3.onclick = async () => {
       b3.disabled = true; b3.textContent = "Löscht …";
       const paths = photos.flatMap(p => [p.path, p.thumb_path, p.orig_path].filter(Boolean));
-      for (let i = 0; i < paths.length; i += 100) await sb.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+      try { for (let i = 0; i < paths.length; i += 500) await r2("delete", paths.slice(i, i + 500)); }
+      catch (e) { b3.textContent = "3. Endgültig löschen"; b3.disabled = false; toast("Löschen fehlgeschlagen: " + e.message); return; }
       await sb.from("galleries").delete().eq("id", g.id); d.remove(); toast("Galerie gelöscht"); location.hash = "";
     };
   };
 
-  const shown = () => photos.filter(p => filter === "all" ? true : filter === "pick" ? p.picked : filter === "c" ? !!p.comment : p.stars >= +filter);
+  const inSect = () => photos.filter(p => section === "final" ? p.kind === "final" : p.kind !== "final");
+  const shown = () => inSect().filter(p => section === "final" || filter === "all" ? true : filter === "pick" ? p.picked : filter === "c" ? !!p.comment : p.stars >= +filter);
   async function load() {
     const { data } = await sb.from("photos").select("*, ratings(stars, picked, comment)").eq("gallery_id", g.id).order("sort").order("created_at");
     photos = (data || []).map(p => ({ ...p, stars: p.ratings?.stars || 0, picked: !!p.ratings?.picked, comment: p.ratings?.comment || "" }));
     render();
   }
   function render() {
-    const n = k => photos.filter(p => k === "pick" ? p.picked : k === "c" ? p.comment : p.stars >= k).length;
-    $("#chips").innerHTML = [["all", `Alle ${photos.length}`], ["pick", `♥ Ausgewählt ${n("pick")}`], ["5", `★5 ${n(5)}`], ["4", `★4+ ${n(4)}`], ["3", `★3+ ${n(3)}`], ["c", `💬 ${n("c")}`]]
+    const isFin = section === "final", sp = inSect(), nFin = photos.filter(p => p.kind === "final").length;
+    $("#sect").innerHTML = [["sel", `1. Erstauswahl ${photos.length - nFin}`], ["final", `2. Fertige Fotos ${nFin}`]]
+      .map(([k, t]) => `<button class="chip ${section === k ? "on" : ""}" data-s="${k}">${t}</button>`).join("");
+    $("#droptitle").textContent = isFin ? "Fertig bearbeitete Fotos" : "Erstauswahl";
+    $("#drophint").textContent = isFin
+      ? "Die Dateien werden unverändert in voller Auflösung gespeichert, mit allen Metadaten. Der Kunde sieht sie unter „Fertige Fotos“ und kann sie herunterladen."
+      : "JPG, PNG oder HEIC. Für die Galerie wird eine komprimierte Vorschau in 1080p (max. 1920 px lange Seite) erstellt, alle Metadaten (EXIF, IPTC, XMP, Copyright) werden übernommen. Bei HEIC/PNG wird automatisch das Original mitgespeichert.";
+    $("#origrow").classList.toggle("hide", isFin);
+    const n = k => sp.filter(p => k === "pick" ? p.picked : k === "c" ? p.comment : p.stars >= k).length;
+    $("#chips").innerHTML = isFin ? `<span class="chip on">${sp.length} fertige Fotos</span>` : [["all", `Alle ${sp.length}`], ["pick", `♥ Ausgewählt ${n("pick")}`], ["5", `★5 ${n(5)}`], ["4", `★4+ ${n(4)}`], ["3", `★3+ ${n(3)}`], ["c", `💬 ${n("c")}`]]
       .map(([k, t]) => `<button class="chip ${filter === k ? "on" : ""}" data-f="${k}">${t}</button>`).join("");
     const list = shown(), grid = $("#grid");
-    grid.innerHTML = list.length ? "" : `<p class="muted">${photos.length ? "Keine Fotos in dieser Ansicht." : "Noch keine Fotos hochgeladen."}</p>`;
+    grid.innerHTML = list.length ? "" : `<p class="muted">${sp.length ? "Keine Fotos in dieser Ansicht." : isFin ? "Noch keine fertigen Fotos hochgeladen. Sobald du sie hier hochlädst, sieht der Kunde sie über denselben Link." : "Noch keine Fotos hochgeladen."}</p>`;
     list.forEach((p, i) => {
       const t = document.createElement("div"); t.className = "tile" + (p.picked ? " sel" : "");
       t.innerHTML = `<img loading="lazy" src="${pub(p.thumb_path)}" alt="${esc(p.filename)}"><button class="del" title="Foto löschen">✕</button>
@@ -522,14 +593,15 @@ async function galleryAdmin(id) {
       fade(t.querySelector("img"));
       t.querySelector(".del").onclick = async e => {
         e.stopPropagation(); if (!confirm(`„${p.filename}“ löschen?`)) return;
-        await sb.storage.from(BUCKET).remove([p.path, p.thumb_path, p.orig_path].filter(Boolean));
+        try { await r2("delete", [p.path, p.thumb_path, p.orig_path].filter(Boolean)); } catch (err) { return toast("Löschen fehlgeschlagen: " + err.message); }
         await sb.from("photos").delete().eq("id", p.id); photos = photos.filter(x => x !== p); render();
       };
-      t.onclick = () => openLB(list, i, { editable: false, download: true, rate: async () => {}, onClose: () => {} });
+      t.onclick = () => openLB(list, i, { editable: false, noRate: isFin, download: true, rate: async () => {}, onClose: () => {} });
       grid.append(t);
     });
   }
   $("#chips").onclick = e => { const f = e.target.closest("[data-f]"); if (f) { filter = f.dataset.f; render(); } };
+  $("#sect").onclick = e => { const f = e.target.closest("[data-s]"); if (f) { section = f.dataset.s; filter = "all"; render(); } };
   $("#copyn").onclick = () => {
     const names = shown().map(p => baseName(p.filename));
     if (!names.length) return toast("Keine Fotos in dieser Ansicht");
@@ -548,7 +620,8 @@ async function galleryAdmin(id) {
   async function upload(files) {
     if (!files.length) return;
     metaFallback = [];
-    const keepOrig = $("#orig").checked, prog = $("#prog"), bar = prog.firstElementChild, ptxt = $("#ptxt");
+    const kind = section === "final" ? "final" : "preview";
+    const keepOrig = kind === "final" || $("#orig").checked, prog = $("#prog"), bar = prog.firstElementChild, ptxt = $("#ptxt");
     prog.classList.remove("hide"); let done = 0, failed = [];
     const base = photos.length; files.sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
     const upd = () => { bar.style.width = (done / files.length * 100) + "%"; ptxt.textContent = `${done} von ${files.length} hochgeladen …`; };
@@ -557,7 +630,7 @@ async function galleryAdmin(id) {
     const worker = async () => {
       while (next < files.length) {
         const idx = next++, f = files[idx];
-        try { await uploadOne(f, base + idx, keepOrig); } catch (e) { console.error(e); failed.push(f.name); }
+        try { await uploadOne(f, base + idx, keepOrig, kind); } catch (e) { console.error(e); failed.push(f.name); }
         done++; upd();
       }
     };
@@ -567,7 +640,7 @@ async function galleryAdmin(id) {
     setTimeout(() => prog.classList.add("hide"), 1500);
     load();
   }
-  async function uploadOne(f, sort, keepOrig) {
+  async function uploadOne(f, sort, keepOrig, kind) {
     const bmp = await createImageBitmap(f);
     const web = await toJpeg(bmp, 1920, .8), thumb = await toJpeg(bmp, 480, .72);
     // Metadaten (EXIF, IPTC, XMP, Kommentare) aus dem Original in die Vorschau übernehmen.
@@ -575,12 +648,17 @@ async function galleryAdmin(id) {
     try { web.blob = await withMeta(f, web.blob); }
     catch (e) { console.warn("Metadaten nicht übertragbar, Original wird gespeichert:", f.name, e); keepOrig = true; metaFallback.push(f.name); }
     const pid = crypto.randomUUID(), dir = g.id + "/" + pid;
-    const put = (path, body, type) => sb.storage.from(BUCKET).upload(path, body, { contentType: type, cacheControl: "31536000", upsert: false }).then(r => { if (r.error) throw r.error; });
-    await put(dir + ".jpg", web.blob, "image/jpeg");
-    await put(dir + "_t.jpg", thumb.blob, "image/jpeg");
-    let orig = null;
-    if (keepOrig) { const ext = (f.name.match(/\.[^.]+$/) || [".jpg"])[0].toLowerCase(); orig = dir + "_o" + ext; await put(orig, f, f.type || "application/octet-stream"); }
-    const { error } = await sb.from("photos").insert({ id: pid, gallery_id: g.id, filename: f.name, path: dir + ".jpg", thumb_path: dir + "_t.jpg", orig_path: orig, width: web.w, height: web.h, sort });
+    const ext = ((f.name.match(/\.[a-z0-9]{1,5}$/i) || [".jpg"])[0]).toLowerCase();
+    const orig = keepOrig ? dir + (kind === "final" ? "_f" : "_o") + ext : null;
+    const files = [[dir + ".jpg", web.blob, "image/jpeg"], [dir + "_t.jpg", thumb.blob, "image/jpeg"]];
+    if (orig) files.push([orig, f, f.type || "application/octet-stream"]); // Original unverändert, Byte für Byte
+    const { urls } = await r2("sign", files.map(x => x[0]));
+    for (let i = 0; i < files.length; i++) {
+      const r = await fetch(urls[i], { method: "PUT", body: files[i][1], headers: { "Content-Type": files[i][2] } });
+      if (!r.ok) throw new Error("Upload " + r.status);
+    }
+    const bytes = orig ? f.size : web.blob.size;
+    const { error } = await sb.from("photos").insert({ id: pid, gallery_id: g.id, kind, filename: f.name, path: dir + ".jpg", thumb_path: dir + "_t.jpg", orig_path: orig, bytes, width: web.w, height: web.h, sort });
     if (error) throw error;
     bmp.close && bmp.close();
   }
