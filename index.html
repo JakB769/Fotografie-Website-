@@ -278,6 +278,10 @@ async function clientView(token) {
   { const { data: { session } } = await sb.auth.getSession();
     if (session) { const { data: adm } = await sb.from("admins").select("user_id").eq("user_id", session.user.id).maybeSingle(); readOnly = !!adm; } }
   document.body.classList.toggle("readonly", readOnly);
+  // Dem Fotografen zeigen, wann der Kunde die Galerie geöffnet hat und zuletzt aktiv war
+  let seenAt = Date.now();
+  const seen = isNew => { if (readOnly) return; seenAt = Date.now(); sb.rpc("client_seen", { p_token: token, p_new: isNew }).then(() => {}, () => {}); };
+  seen(true);
   const all = g.photos, sel = all.filter(p => p.kind !== "final"), fin = all.filter(p => p.kind === "final");
   let section = fin.length ? "final" : "sel";
   g.photos = sel;
@@ -285,6 +289,7 @@ async function clientView(token) {
   const save = async (p, patch) => {
     if (readOnly) { toast("Als Fotograf kannst du hier nichts ändern, das macht der Kunde"); return; }
     Object.assign(p, patch);
+    if (Date.now() - seenAt > 60000) seen(false);
     renderGrid(); if (!$("#lb").classList.contains("hide") && !("comment" in patch)) drawLB(); // sofort anzeigen, dann speichern
     const { error } = await sb.rpc("client_rate", { p_token: token, p_photo: p.id, p_stars: p.stars, p_picked: p.picked, p_comment: p.comment || null });
     if (error) toast("Konnte nicht speichern, bitte nochmal versuchen");
@@ -543,6 +548,8 @@ async function galleryAdmin(id) {
     <div class="row" style="align-items:flex-end;margin-bottom:6px"><div><h1 style="margin:0">${esc(g.title)}</h1><div class="muted">${esc(g.customer_name || "")}${g.allow_download ? " · Erstauswahl: Download erlaubt" : " · Erstauswahl: nur anschauen"}${g.finals_link ? ` · <a href="${esc(g.finals_link)}" target="_blank" rel="noopener">Download-Link fertige Fotos</a>` : ""}</div></div>
       <span class="spacer"></span><button class="btn small" id="edit">Bearbeiten</button><button class="btn small" id="bak">⬇ Backup</button><button class="btn small danger" id="delg">Backup &amp; Löschen</button></div>
     <div class="muted" id="bakinfo" style="font-size:13px;margin-top:6px"></div>
+    <div class="muted" style="font-size:14px;margin-top:6px">${(() => { const f = t => new Date(t).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+      return g.opened_at ? `👁 Vom Kunden geöffnet am ${f(g.opened_at)}${g.open_count > 1 ? ` (${g.open_count}× insgesamt)` : ""} · zuletzt aktiv ${f(g.last_seen_at)}` : "👁 Der Kunde hat den Link noch nicht geöffnet."; })()}</div>
     <div class="card" style="margin:18px 0">
       <div class="muted" style="font-size:14px;margin-bottom:8px">Link für deinen Kunden. Wer den Link hat, sieht die Galerie, ein Konto braucht er nicht.</div>
       <div class="linkbox"><code>${esc(link)}</code><button class="btn small" id="cp">Kopieren</button>${navigator.share ? `<button class="btn small" id="sh">Teilen</button>` : ""}<a class="btn small" href="${esc(link)}" target="_blank" rel="noopener">Öffnen</a></div>
