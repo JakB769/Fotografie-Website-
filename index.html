@@ -107,6 +107,13 @@ label.f{display:block;margin:12px 0 6px;font-size:14px;color:var(--muted)}
 .stars button{background:none;border:0;padding:4px;font-size:30px;line-height:1;color:rgba(255,255,255,.28);transition:transform .1s}
 .stars button.on{color:var(--gold);text-shadow:0 0 14px rgba(255,210,94,.6)}
 .stars button:hover{transform:scale(1.15)}
+.stars button.clr{font-size:16px;color:var(--muted);margin-left:6px;padding:6px 9px;border-radius:999px;border:1px solid var(--line)}
+.stars button.clr:hover{color:var(--text);transform:none}
+.tstars{display:inline-flex;white-space:nowrap}
+.tstars button{background:none;border:0;padding:0 1px;font-size:15px;line-height:1;color:rgba(255,255,255,.3);cursor:pointer}
+.tstars button.on{color:var(--gold);text-shadow:0 0 8px rgba(255,210,94,.45)}
+.tstars button:hover{transform:scale(1.2)}
+.tile.hov{box-shadow:0 0 0 2px rgba(255,210,94,.6),0 16px 34px rgba(3,10,35,.45)}
 
 /* Lightbox */
 #lb{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;
@@ -246,6 +253,10 @@ function drawLB() {
     b.onclick = () => LB.opts.rate(p, { stars: p.stars === n ? 0 : n }).then(drawLB);
     st.append(b);
   }
+  if (LB.opts.editable && p.stars) {
+    const x = document.createElement("button"); x.className = "clr"; x.textContent = "✕"; x.title = "Sterne entfernen (Taste 0)";
+    x.onclick = () => LB.opts.rate(p, { stars: 0 }).then(drawLB); st.append(x);
+  }
   const pk = $("#lbpick"); pk.classList.toggle("on", p.picked); pk.textContent = p.picked ? "♥ Ausgewählt" : "♡ Auswählen";
   pk.disabled = !LB.opts.editable;
   const c = $("#lbcomment"); c.value = p.comment || ""; c.readOnly = !LB.opts.editable;
@@ -263,13 +274,20 @@ $("#lbclose").onclick = closeLB; $("#lbprev").onclick = () => go(-1); $("#lbnext
 $("#lbpick").onclick = () => { const p = LB.list[LB.i]; LB.opts.rate(p, { picked: !p.picked }).then(drawLB); };
 let cTimer;
 $("#lbcomment").oninput = e => { const p = LB.list[LB.i], v = e.target.value; clearTimeout(cTimer); cTimer = setTimeout(() => LB.opts.rate(p, { comment: v }), 600); };
+// Tasten 1–5 (auch Ziffernblock) = Sterne, gleiche Zahl nochmal oder 0/Entf/Rücktaste = Sterne weg
+function starKey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return null;
+  const m = /^(?:Digit|Numpad)([0-5])$/.exec(e.code || "") || /^([0-5])$/.exec(e.key);
+  if (m) return +m[1];
+  return e.key === "Backspace" || e.key === "Delete" ? 0 : null;
+}
 document.addEventListener("keydown", e => {
   if ($("#lb").classList.contains("hide")) return;
   if (e.key === "Escape") { e.target.blur && e.target.blur(); return closeLB(); }
   if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
   if (e.key === "ArrowRight") go(1);
   else if (e.key === "ArrowLeft") go(-1);
-  else if (LB.opts.editable && /^[0-5]$/.test(e.key)) { const p = LB.list[LB.i]; LB.opts.rate(p, { stars: +e.key }).then(drawLB); }
+  else if (LB.opts.editable && starKey(e) !== null) { e.preventDefault(); const p = LB.list[LB.i], n = starKey(e); LB.opts.rate(p, { stars: p.stars === n ? 0 : n }).then(drawLB); }
   else if (LB.opts.editable && (e.key === " " || e.key.toLowerCase() === "p")) { e.preventDefault(); $("#lbpick").click(); }
 });
 let tx = null;
@@ -291,9 +309,9 @@ async function clientView(token) {
   document.title = g.title + " · Fotogalerie";
   const save = async (p, patch) => {
     Object.assign(p, patch);
+    renderGrid(); if (!$("#lb").classList.contains("hide") && !("comment" in patch)) drawLB(); // sofort anzeigen, dann speichern
     const { error } = await sb.rpc("client_rate", { p_token: token, p_photo: p.id, p_stars: p.stars, p_picked: p.picked, p_comment: p.comment || null });
     if (error) toast("Konnte nicht speichern, bitte nochmal versuchen");
-    renderGrid();
   };
   const shown = () => g.photos.filter(p => filter === "all" ? true : filter === "pick" ? p.picked : filter === "rated" ? p.stars > 0 : !p.picked && !p.stars);
 
@@ -332,12 +350,21 @@ async function clientView(token) {
       .map(([k, t]) => `<button class="chip ${section === k ? "on" : ""}" data-s="${k}">${t}</button>`).join("");
     $("#kicker").textContent = isFin ? "Deine fertigen Fotos" : "Deine Fotoauswahl";
     $("#howto").innerHTML = isFin ? "Hier sind deine fertig bearbeiteten Fotos in voller Auflösung. Tippe auf ein Foto, um es groß zu sehen und einzeln zu laden, oder lade alle auf einmal herunter."
-      : "Tippe auf ein Foto, um es groß zu sehen. Mit <b>♡</b> wählst du ein Foto aus, mit den <b>Sternen</b> bewertest du es (1 – 5). Alles wird sofort gespeichert. Am Ende auf <b>„Auswahl abschicken“</b> tippen.";
+      : "Tippe auf ein Foto, um es groß zu sehen. Mit <b>♡</b> wählst du ein Foto aus, mit den <b>Sternen</b> bewertest du es (1 – 5). Nochmal auf denselben Stern tippen löscht die Bewertung. Alles wird sofort gespeichert. Am Ende auf <b>„Auswahl abschicken“</b> tippen.<br><span style=\"opacity:.8\">Am Computer: Tasten <b>1–5</b> bewerten, <b>0</b> löscht, <b>Leertaste</b> wählt aus, <b>← →</b> blättern. Im Raster einfach mit der Maus auf ein Foto zeigen und tippen.</span>";
     $("#send").classList.toggle("hide", isFin);
     document.body.classList.toggle("protect", !isFin && !g.allow_download);
     $("#dlall").classList.toggle("hide", !(isFin || g.allow_download));
     isFin ? renderFinal() : renderGrid();
   }
+  let hoverId = null;
+  // Im Raster: Maus über ein Foto halten und 1–5 tippen bewertet es, Leertaste wählt es aus
+  document.addEventListener("keydown", e => {
+    const hoverP = g.photos.find(p => p.id === hoverId);
+    if (!$("#lb").classList.contains("hide") || section === "final" || !hoverP || /INPUT|TEXTAREA/.test(e.target.tagName) || document.querySelector(".dlg")) return;
+    const n = starKey(e);
+    if (n !== null) { e.preventDefault(); save(hoverP, { stars: hoverP.stars === n ? 0 : n }); }
+    else if (e.key === " ") { e.preventDefault(); save(hoverP, { picked: !hoverP.picked }); }
+  });
   function renderGrid() {
     if (section === "final") return renderFinal();
     const picked = g.photos.filter(p => p.picked).length, rated = g.photos.filter(p => p.stars).length;
@@ -351,9 +378,13 @@ async function clientView(token) {
       t.innerHTML = `<img loading="lazy" src="${pub(p.thumb_path)}" alt="${esc(p.filename)}">
         ${p.comment ? `<span class="cm" title="${esc(p.comment)}">💬</span>` : ""}
         <button class="pk ${p.picked ? "on" : ""}" title="Auswählen">${p.picked ? "♥" : "♡"}</button>
-        <div class="ov"><span class="nm">${esc(p.filename)}</span>${starsTxt(p.stars)}</div>`;
+        <div class="ov"><span class="nm">${esc(p.filename)}</span><span class="tstars">${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}" class="${n <= p.stars ? "on" : ""}" title="${n} Stern${n > 1 ? "e" : ""}">★</button>`).join("")}</span></div>`;
       fade(t.querySelector("img"));
       t.querySelector(".pk").onclick = e => { e.stopPropagation(); save(p, { picked: !p.picked }); };
+      t.querySelector(".tstars").onclick = e => { e.stopPropagation(); const b = e.target.closest("[data-n]"); if (b) { const n = +b.dataset.n; save(p, { stars: p.stars === n ? 0 : n }); } };
+      if (hoverId === p.id && matchMedia("(hover:hover)").matches) t.classList.add("hov");
+      t.onmouseenter = () => { hoverId = p.id; t.classList.add("hov"); };
+      t.onmouseleave = () => { if (hoverId === p.id) hoverId = null; t.classList.remove("hov"); };
       t.onclick = () => openLB(list, i, { editable: true, download: g.allow_download, rate: save, onClose: renderGrid });
       grid.append(t);
     });
