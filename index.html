@@ -45,6 +45,7 @@ label.f{display:block;margin:12px 0 6px;font-size:13.5px;color:var(--muted)}
 .check{display:flex;gap:10px;align-items:center;margin:12px 0;font-size:14.5px}
 .check input{width:18px;height:18px;accent-color:#d8d8d8}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.finl{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:18px;text-align:left}
 .err{color:#e08a7d;min-height:20px;margin-top:10px;font-size:14px}
 
 .top{display:flex;align-items:center;gap:12px;margin-bottom:22px;flex-wrap:wrap}
@@ -297,6 +298,7 @@ async function clientView(token) {
       <h1>${esc(g.title)}</h1>
       ${g.customer_name ? `<div class="muted">für ${esc(g.customer_name)}</div>` : ""}
       ${g.message ? `<p>${esc(g.message)}</p>` : ""}
+      ${g.finals_link ? `<div class="card finl"><div><b>Deine fertigen Fotos in voller Auflösung</b><div class="muted" style="font-size:14px">Alle bearbeiteten Fotos mit allen Metadaten, zum Herunterladen.</div></div><a class="btn primary" href="${esc(g.finals_link)}" target="_blank" rel="noopener">⬇ Fertige Fotos herunterladen</a></div>` : ""}
       ${fin.length ? `<div class="chips" id="sect" style="margin-top:16px"></div>` : ""}
       <p class="muted" style="font-size:14px" id="howto">Tippe auf ein Foto, um es groß zu sehen. Mit <b>♡</b> wählst du ein Foto aus, mit den <b>Sternen</b> bewertest du es (1 – 5). Alles wird sofort gespeichert. Am Ende auf <b>„Auswahl abschicken“</b> tippen.</p>
     </div>
@@ -512,14 +514,17 @@ function galleryDialog(g) {
     <label class="f">Titel</label><input type="text" id="gt" placeholder="z. B. Hochzeit Anna & Tom" value="${esc(g?.title)}">
     <label class="f">Kunde</label><input type="text" id="gc" placeholder="Name des Kunden" value="${esc(g?.customer_name)}">
     <label class="f">Nachricht an den Kunden (optional)</label><textarea id="gm" placeholder="z. B. Bitte wählt bis Ende des Monats eure 30 Favoriten aus.">${esc(g?.message)}</textarea>
+    <label class="f">Download-Link für die fertigen Fotos (optional)</label><input type="url" id="gl" placeholder="https://… (iCloud, Google Drive, WeTransfer …)" value="${esc(g?.finals_link)}">
+    <div class="muted" style="font-size:13px;margin-top:4px">Für große Aufträge über 1 GB: Ordner z. B. in iCloud Drive freigeben („Mit anderen teilen“ → „Link kopieren“) und hier einfügen. Der Kunde bekommt dann oben einen Download-Knopf. Die Dateien werden dort nicht verändert, Metadaten bleiben.</div>
     <label class="check"><input type="checkbox" id="gd" ${g && g.allow_download ? "checked" : ""}> Kunde darf die Erstauswahl herunterladen. Aus = nur anschauen, auch Rechtsklick-Speichern ist gesperrt. Die fertigen Fotos sind immer herunterladbar.</label>
     <div class="err" id="gerr"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="cx">Abbrechen</button><button class="btn primary" id="ok">${g ? "Speichern" : "Anlegen"}</button></div></div>`;
   document.body.append(d); d.querySelector("#gt").focus();
   d.querySelector("#cx").onclick = () => d.remove();
   d.querySelector("#ok").onclick = async () => {
-    const row = { title: d.querySelector("#gt").value.trim(), customer_name: d.querySelector("#gc").value.trim() || null, message: d.querySelector("#gm").value.trim() || null, allow_download: d.querySelector("#gd").checked };
+    const row = { title: d.querySelector("#gt").value.trim(), customer_name: d.querySelector("#gc").value.trim() || null, message: d.querySelector("#gm").value.trim() || null, allow_download: d.querySelector("#gd").checked, finals_link: d.querySelector("#gl").value.trim() || null };
     if (!row.title) { d.querySelector("#gerr").textContent = "Bitte einen Titel eingeben."; return; }
+    if (row.finals_link && !/^https:\/\/\S+$/.test(row.finals_link)) { d.querySelector("#gerr").textContent = "Der Download-Link muss mit https:// beginnen."; return; }
     const q = g ? sb.from("galleries").update(row).eq("id", g.id).select().single() : sb.from("galleries").insert(row).select().single();
     const { data, error } = await q;
     if (error) { d.querySelector("#gerr").textContent = error.message; return; }
@@ -535,7 +540,7 @@ async function galleryAdmin(id) {
   let photos = [], filter = "all", section = "sel";
   const link = clientLink(g);
   app.innerHTML = topBar(true) + `
-    <div class="row" style="align-items:flex-end;margin-bottom:6px"><div><h1 style="margin:0">${esc(g.title)}</h1><div class="muted">${esc(g.customer_name || "")}${g.allow_download ? " · Erstauswahl: Download erlaubt" : " · Erstauswahl: nur anschauen"}</div></div>
+    <div class="row" style="align-items:flex-end;margin-bottom:6px"><div><h1 style="margin:0">${esc(g.title)}</h1><div class="muted">${esc(g.customer_name || "")}${g.allow_download ? " · Erstauswahl: Download erlaubt" : " · Erstauswahl: nur anschauen"}${g.finals_link ? ` · <a href="${esc(g.finals_link)}" target="_blank" rel="noopener">Download-Link fertige Fotos</a>` : ""}</div></div>
       <span class="spacer"></span><button class="btn small" id="edit">Bearbeiten</button><button class="btn small" id="bak">⬇ Backup</button><button class="btn small danger" id="delg">Backup &amp; Löschen</button></div>
     <div class="muted" id="bakinfo" style="font-size:13px;margin-top:6px"></div>
     <div class="card" style="margin:18px 0">
