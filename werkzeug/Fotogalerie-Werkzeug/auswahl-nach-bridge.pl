@@ -10,7 +10,8 @@
 # JPG/TIFF/PSD/DNG direkt in die Datei. Vor der ersten Änderung wird eine Sicherung angelegt.
 use strict; use warnings; use utf8;
 use FindBin; use lib "$FindBin::Bin/lib";
-use Image::ExifTool; use JSON::PP; use File::Copy qw(copy); use File::Path qw(make_path); use File::Basename;
+use Image::ExifTool; use JSON::PP; use File::Copy qw(copy); use File::Path qw(make_path); use File::Basename; use Encode qw(encode decode);
+# Pfade bleiben durchgehend Bytes (wie macOS sie liefert); nur für Anzeige/HTML wird dekodiert.
 binmode STDOUT, ':utf8';
 
 # ---- Einstellungen ----
@@ -24,16 +25,17 @@ my %EMB = map { $_ => 1 } qw(jpg jpeg tif tiff psd psb dng heic heif png);
 sub ask {   # Dialog per AppleScript; im Test über Umgebungsvariablen
   my ($envname, $script) = @_;
   return $ENV{$envname} if defined $ENV{$envname};
-  open(my $fh, '-|', 'osascript', '-e', $script) or die "osascript fehlt\n";
-  local $/; my $r = <$fh>; close $fh; exit 0 if $?; chomp $r; utf8::decode($r); return $r;
+  open(my $fh, '-|', 'osascript', '-e', encode('UTF-8', $script)) or die "osascript fehlt\n";
+  local $/; my $r = <$fh>; close $fh; exit 0 if $?; $r =~ s/[\r\n]+\z//; return $r;   # $/ ist hier undef, chomp würde nichts entfernen
 }
-sub say_dialog { my ($t) = @_; return if $ENV{NO_DIALOG}; $t =~ s/(["\\])/\\$1/g; system('osascript', '-e', qq{display dialog "$t" buttons {"OK"} default button 1 with title "Auswahl nach Bridge"}); }
+sub say_dialog { my ($t) = @_; return if $ENV{NO_DIALOG}; $t =~ s/(["\\])/\\$1/g; system('osascript', '-e', encode('UTF-8', qq{display dialog "$t" buttons {"OK"} default button 1 with title "Auswahl nach Bridge"})); }
 
 my $link = ask('GALLERY_LINK', 'text returned of (display dialog "Kundenlink der Galerie einfügen (oder nur den Code nach g=):" default answer "" with title "Auswahl nach Bridge")');
 my ($token) = $link =~ /(?:[?&]g=)?([0-9a-f]{16,})/i or do { say_dialog("Im Link wurde kein Galerie-Code gefunden."); exit 1 };
 my $dir = ask('PHOTO_DIR', 'POSIX path of (choose folder with prompt "Ordner mit deinen Original-Fotos (RAW oder JPG) auswählen:")');
-$dir =~ s{/$}{};
--d $dir or do { say_dialog("Ordner nicht gefunden: $dir"); exit 1 };
+$dir =~ s{/+$}{};
+my $dirShow = decode('UTF-8', $dir);
+-d $dir or do { say_dialog("Ordner nicht gefunden: $dirShow"); exit 1 };
 
 # ---- Galerie laden ----
 my $json = do {
@@ -85,7 +87,7 @@ for my $p (@photos) {
     if ($exists) { my $bk = "$bak/" . substr($target, length($dir) + 1); unless (-e $bk) { make_path(dirname($bk)); copy($target, $bk) or die "Sicherung fehlgeschlagen: $target\n" } }
     my $res = $exists ? $w->WriteInfo($target) : $w->WriteInfo(undef, $target, 'XMP');
     if ($res == 0) { push @missing, "$p->{filename} (Fehler: " . ($w->GetValue('Error') // '?') . ")"; next }
-    push @done, { %$p, file => substr($f, length($dir) + 1) };
+    push @done, { %$p, file => decode('UTF-8', substr($f, length($dir) + 1)) };
   }
 }
 
@@ -104,7 +106,7 @@ h1{font-weight:300;font-size:32px;margin:0 0 4px}.m{color:#8e8e8e;margin-bottom:
 .b{padding:10px 12px}.n{font-weight:600;user-select:all}.s{color:#c9a45c;letter-spacing:1px}.p{color:#fff;margin-left:6px}
 .k{margin-top:8px;padding:8px 10px;border-left:3px solid #c9a45c;background:#222;border-radius:4px;font-size:16px;line-height:1.4}
 .x{color:#e08a7d}</style></head><body>
-<h1>} . $esc->($title) . qq{</h1><div class="m">} . ($g->{client_name} ? 'Auswahl von ' . $esc->($g->{client_name}) . ' · ' : '') . qq{$nPick ausgewählt · $nCom mit Kommentar · Ordner: } . $esc->($dir) . qq{</div>}
+<h1>} . $esc->($title) . qq{</h1><div class="m">} . ($g->{client_name} ? 'Auswahl von ' . $esc->($g->{client_name}) . ' · ' : '') . qq{$nPick ausgewählt · $nCom mit Kommentar · Ordner: } . $esc->($dirShow) . qq{</div>}
  . ($g->{client_note} ? '<div class="k" style="margin-bottom:20px">Nachricht: ' . $esc->($g->{client_note}) . '</div>' : '')
  . (@missing ? '<div class="k x" style="margin-bottom:20px">Nicht im Ordner gefunden: ' . $esc->(join(', ', @missing)) . '</div>' : '')
  . qq{<div class="f"><button class="on" data-f="all">Alle</button><button data-f="pick">♥ Auswahl</button><button data-f="com">💬 Mit Kommentar</button></div><div class="g">};
@@ -115,9 +117,9 @@ for my $p (@sel) {
 }
 $html .= q{</div><script>document.querySelector(".f").onclick=e=>{const f=e.target.dataset.f;if(!f)return;document.querySelectorAll(".f button").forEach(b=>b.classList.toggle("on",b===e.target));document.querySelectorAll(".c").forEach(c=>c.style.display=f==="all"||(f==="pick"&&c.dataset.pick==="1")||(f==="com"&&c.dataset.com==="1")?"":"none")}</script></body></html>};
 (my $safe = $title) =~ s{[/:\\]}{-}g;
-my $out = "$dir/Kundenauswahl – $safe.html";
+my $out = $dir . encode('UTF-8', "/Kundenauswahl – $safe.html");
 open(my $o, '>:utf8', $out) or die; print $o $html; close $o;
-print "Geschrieben: ", scalar(@done), " Dateien, nicht gefunden: ", scalar(@missing), "\n$out\n";
+print "Geschrieben: ", scalar(@done), " Dateien, nicht gefunden: ", scalar(@missing), "\n", decode("UTF-8", $out), "\n";
 exit 0 if $ENV{NO_DIALOG};
 
 # ---- Bridge und Übersicht öffnen ----
