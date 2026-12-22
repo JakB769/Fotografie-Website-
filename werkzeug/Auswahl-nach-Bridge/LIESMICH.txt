@@ -1,0 +1,26 @@
+Auswahl nach Bridge
+===================
+Einmal installieren:
+  „Installieren.command“ doppelklicken. Falls macOS meckert: Rechtsklick -> Öffnen
+  (oder Systemeinstellungen -> Datenschutz & Sicherheit -> „Trotzdem öffnen“).
+  Die App landet in deinem Benutzer-Ordner unter Programme.
+
+Benutzen:
+  Auf der Galerie-Seite (als Fotograf angemeldet) auf „In Bridge öffnen“ drücken.
+  Der Browser fragt beim ersten Mal, ob er „Auswahl nach Bridge“ öffnen darf -> Erlauben.
+  Dann den Ordner mit deinen Originalen wählen (der letzte Ordner wird vorgeschlagen).
+  Ein Fortschrittsbalken zeigt, wie weit es ist und wie lange es noch dauert.
+  Bei einer externen SSD fragt macOS beim ersten Mal, ob die App darauf zugreifen darf -> Erlauben.
+
+Was passiert:
+  Sterne    -> Bewertung in Bridge
+  ♥         -> Etikett „Auswahl“ (rot) – in Bridge im Filter-Bedienfeld anklicken
+  Kommentar -> IPTC „Anweisungen“ (beginnt mit „Kunde:“)
+  Danach öffnet sich Bridge mit dem Ordner, und im Browser eine Übersicht mit allen Kommentaren
+  (gut für den zweiten Bildschirm).
+  Alle anderen Metadaten (Copyright, Nutzungsrechte, Kamera, Camera-Raw-Einstellungen) bleiben
+  unverändert. Vor der ersten Änderung wird jede Datei nach „_Sicherung vor Bridge“ kopiert.
+  RAW-Dateien bekommen eine .xmp-Begleitdatei, JPG/TIFF/PSD/DNG werden direkt beschriftet.
+  Die Dateinamen müssen gleich sein wie beim Hochladen (z. B. IMG_1234).
+
+Englisches Bridge: Das rote Etikett heißt dort „Select“. Sag Claude Bescheid, dann wird das umgestellt.

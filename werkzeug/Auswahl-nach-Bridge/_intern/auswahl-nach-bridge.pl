@@ -24,11 +24,18 @@ my %EMB = map { $_ => 1 } qw(jpg jpeg tif tiff psd psb dng heic heif png);
 
 sub ask {   # Dialog per AppleScript; im Test über Umgebungsvariablen
   my ($envname, $script) = @_;
-  return $ENV{$envname} if defined $ENV{$envname};
+  return $ENV{$envname} if defined $ENV{$envname} && length $ENV{$envname};
   open(my $fh, '-|', 'osascript', '-e', encode('UTF-8', $script)) or die "osascript fehlt\n";
   local $/; my $r = <$fh>; close $fh; exit 0 if $?; $r =~ s/[\r\n]+\z//; return $r;   # $/ ist hier undef, chomp würde nichts entfernen
 }
-sub say_dialog { my ($t) = @_; return if $ENV{NO_DIALOG}; $t =~ s/(["\\])/\\$1/g; system('osascript', '-e', encode('UTF-8', qq{display dialog "$t" buttons {"OK"} default button 1 with title "Auswahl nach Bridge"})); }
+# Läuft das Werkzeug in der Mac-App, zeigt die App Fortschritt und Meldungen an (über PROGRESS_FILE)
+my $PF = $ENV{PROGRESS_FILE};
+sub pf_write { my ($file, $mode, $t) = @_; open(my $fh, $mode, $file) or return; binmode $fh; print $fh encode('UTF-8', $t); close $fh; }
+my $t0 = time;
+sub progress { my ($n, $total, $name) = @_; return unless $PF;
+  my $rest = ''; if ($n > 2) { my $s = int((time - $t0) / ($n - 1) * ($total - $n + 1)); $rest = $s >= 60 ? sprintf(' · noch ca. %d Min.', int($s / 60 + 0.5)) : sprintf(' · noch ca. %d Sek.', $s < 5 ? 5 : $s) }
+  pf_write($PF, '>>', "p\t$n\t$total\tFoto $n von $total: $name$rest\n"); }
+sub say_dialog { my ($t) = @_; if ($PF) { pf_write("$PF.msg", '>', $t); return } return if $ENV{NO_DIALOG}; $t =~ s/(["\\])/\\$1/g; system('osascript', '-e', encode('UTF-8', qq{display dialog "$t" buttons {"OK"} default button 1 with title "Auswahl nach Bridge"})); }
 
 my $link = ask('GALLERY_LINK', 'text returned of (display dialog "Kundenlink der Galerie einfügen (oder nur den Code nach g=):" default answer "" with title "Auswahl nach Bridge")');
 my ($token) = $link =~ /(?:[?&]g=)?([0-9a-f]{16,})/i or do { say_dialog("Im Link wurde kein Galerie-Code gefunden."); exit 1 };
@@ -57,8 +64,10 @@ for my $f (glob("\Q$dir\E/* \Q$dir\E/*/*")) {
 my $bak = "$dir/_Sicherung vor Bridge";
 my (@done, @missing, %seen);
 my $et = Image::ExifTool->new; $et->Options(Charset => 'UTF8');
+my $total = grep { $_->{picked} || $_->{stars} || ($_->{comment} // '') ne '' } @photos; my $n = 0;
 for my $p (@photos) {
   my $want = $p->{picked} || $p->{stars} || ($p->{comment} // '') ne '';
+  progress(++$n, $total, $p->{filename}) if $want;
   my ($base) = $p->{filename} =~ /^(.*?)(?:\.[^.]*)?$/;
   my $hits = $files{lc $base};
   unless ($hits) { push @missing, $p->{filename} if $want; next }

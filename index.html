@@ -546,8 +546,9 @@ async function galleryAdmin(id) {
   const link = clientLink(g);
   app.innerHTML = topBar(true) + `
     <div class="row" style="align-items:flex-end;margin-bottom:6px"><div><h1 style="margin:0">${esc(g.title)}</h1><div class="muted">${esc(g.customer_name || "")}${g.allow_download ? " · Erstauswahl: Download erlaubt" : " · Erstauswahl: nur anschauen"}${g.finals_link ? ` · <a href="${esc(g.finals_link)}" target="_blank" rel="noopener">Download-Link fertige Fotos</a>` : ""}</div></div>
-      <span class="spacer"></span><button class="btn small" id="edit">Bearbeiten</button><button class="btn small" id="bak">⬇ Backup</button><button class="btn small danger" id="delg">Backup &amp; Löschen</button></div>
+      <span class="spacer"></span><a class="btn small" id="bridge" href="fotogalerie-bridge://open?g=${esc(g.token)}" title="Sterne, Auswahl und Kommentare des Kunden in deine Original-Fotos schreiben und Adobe Bridge öffnen">In Bridge öffnen</a><button class="btn small" id="edit">Bearbeiten</button><button class="btn small" id="bak">⬇ Backup</button><button class="btn small danger" id="delg">Backup &amp; Löschen</button></div>
     <div class="muted" id="bakinfo" style="font-size:13px;margin-top:6px"></div>
+    <div class="muted" style="font-size:13px;margin-top:4px">„In Bridge öffnen“ braucht einmalig die Mac-App: <a href="werkzeug/Auswahl-nach-Bridge.zip" download>herunterladen</a>, entpacken, „Installieren.command“ doppelklicken.</div>
     <div class="muted" style="font-size:14px;margin-top:6px">${(() => { const f = t => new Date(t).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
       return g.opened_at ? `👁 Vom Kunden geöffnet am ${f(g.opened_at)}${g.open_count > 1 ? ` (${g.open_count}× insgesamt)` : ""} · zuletzt aktiv ${f(g.last_seen_at)}` : "👁 Der Kunde hat den Link noch nicht geöffnet."; })()}</div>
     <div class="card" style="margin:18px 0">
