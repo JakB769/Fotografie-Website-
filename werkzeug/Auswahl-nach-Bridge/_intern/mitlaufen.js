@@ -12,6 +12,7 @@ ObjC.import('WebKit');
 ObjC.import('CoreGraphics');
 ObjC.import('AppKit');
 ObjC.import('Vision');
+ObjC.import('CoreImage');
 const app = Application.currentApplication();
 app.includeStandardAdditions = true;
 
@@ -39,10 +40,12 @@ function findWindow() {
 // Texterkennung im schnellen Modus: startet in Sekunden statt in einer Minute und braucht kaum Rechenleistung.
 // Für die eine Zeile im Titelstreifen reicht das (die Übersicht gleicht verwechselte Zeichen wie O/0 aus).
 function ocr(path) {
+	const img = $.CIImage.imageWithContentsOfURL($.NSURL.fileURLWithPath(path));
+	if (!img || img.isNil()) return '';
 	const req = $.VNRecognizeTextRequest.alloc.init;
 	req.setRecognitionLevel(1); // schnell
 	req.setUsesLanguageCorrection(false);
-	const handler = $.VNImageRequestHandler.alloc.initWithURLOptions($.NSURL.fileURLWithPath(path), $.NSDictionary.dictionary);
+	const handler = $.VNImageRequestHandler.alloc.initWithCIImageOptions(img.imageByApplyingTransform($.CGAffineTransformMakeScale(3, 3)), $.NSDictionary.dictionary); // 3× vergrößert: kleine Schrift wird sicher erkannt
 	handler.performRequestsError($([req]), null);
 	const res = req.results;
 	if (!res || res.isNil()) return '';
