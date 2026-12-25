@@ -169,8 +169,9 @@ print "Geschrieben: ", scalar(@done), " Dateien, nicht gefunden: ", scalar(@miss
 exit 0 if $ENV{NO_DIALOG};
 
 # ---- Bridge und Übersicht öffnen ----
-system('open', '-g', $out);   # im Hintergrund, damit Bridge vorne bleibt
+# In der App zeigt „Kommentare mitlaufen“ die Übersicht im eigenen Fenster; sonst im Browser (im Hintergrund)
+system('open', '-g', $out) unless $PF;
 my ($bridge) = sort { $b cmp $a } glob('/Applications/Adobe\ Bridge*/Adobe\ Bridge*.app');
 if ($bridge) { system('open', '-a', $bridge, $dir) } else { system('open', $dir) }
-say_dialog(sprintf("Fertig: %d Fotos markiert (%d mit ♥ = Etikett „%s“, %d mit Kommentar).%s\n\nIn Bridge: Filter-Bedienfeld → Etikett „%s“ anklicken, dann siehst du nur die Auswahl. Kommentare stehen im Metadaten-Bedienfeld unter IPTC → Anweisungen und in der Übersicht im Browser.",
+say_dialog(sprintf("Fertig: %d Fotos markiert (%d mit ♥ = Etikett „%s“, %d mit Kommentar).%s\n\nIn Bridge: Filter-Bedienfeld → Etikett „%s“ anklicken, dann siehst du nur die Auswahl. Kommentare stehen im Metadaten-Bedienfeld unter IPTC → Anweisungen und in der Übersicht.",
   scalar(@sel), $nPick, $LABEL, $nCom, (@missing ? "\n\nNicht gefunden: " . join(', ', @missing) : ''), $LABEL));
