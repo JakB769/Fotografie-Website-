@@ -91,9 +91,10 @@ function openView(html, dir) {
 	webv = $.WKWebView.alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, 1200, 800), $.WKWebViewConfiguration.alloc.init);
 	view.setContentView(webv);
 	webv.loadFileURLAllowingReadAccessToURL($.NSURL.fileURLWithPath(html), $.NSURL.fileURLWithPath(dir));
-	// erst einmal auf den Bildschirm, auf dem die Maus NICHT ist (dort arbeitest du meist)
-	const m = $.NSEvent.mouseLocation, mouseScr = screens().find(s => contains(s, m.x, m.y));
-	if (!placeAwayFrom(mouseScr)) view.orderFrontRegardless;
+	// weg vom Camera-Raw-Bildschirm; ist Camera Raw noch nicht offen: weg vom Bildschirm mit der Maus
+	const acr = findWindow(), m = $.NSEvent.mouseLocation;
+	const busy = (acr && acr !== '!sr' && screenOfCG(acr)) || screens().find(s => contains(s, m.x, m.y));
+	if (!placeAwayFrom(busy)) view.orderFrontRegardless;
 }
 
 function newestHtml(dir) {
