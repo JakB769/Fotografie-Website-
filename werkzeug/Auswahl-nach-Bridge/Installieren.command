@@ -10,7 +10,7 @@ mkdir -p "$HOME/Applications"
 rm -rf "$APP"
 osacompile -s -o "$APP" _intern/app.applescript
 mkdir -p "$APP/Contents/Resources/werkzeug"
-cp -R _intern/auswahl-nach-bridge.pl _intern/lib "$APP/Contents/Resources/werkzeug/"
+cp -R _intern/auswahl-nach-bridge.pl _intern/fenster.js _intern/lib "$APP/Contents/Resources/werkzeug/"
 PL="$APP/Contents/Info.plist"
 $PB -c "Delete :CFBundleIdentifier" "$PL" 2>/dev/null || true
 $PB -c "Add :CFBundleIdentifier string at.jakobberger.auswahl-nach-bridge" "$PL"

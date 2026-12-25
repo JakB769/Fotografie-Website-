@@ -26,8 +26,8 @@ Was passiert:
 Kommentare mitlaufen (zweiter Bildschirm):
   Nach „Kundenauswahl holen“ auf „Kommentare mitlaufen“ drücken (oder App öffnen → „Nur Kommentare mitlaufen“).
   Die Übersicht im Browser zeigt dann groß das Foto, das gerade in Camera Raw offen ist, mit Sternen, ♥ und Kommentar.
-  macOS fragt beim ersten Mal nach zwei Erlaubnissen: Bedienungshilfen und Bildschirmaufnahme (nur der Titelstreifen
-  von Camera Raw wird gelesen, um den Dateinamen zu erkennen). Danach die App einmal neu starten.
+  macOS fragt beim ersten Mal nach der Erlaubnis „Bildschirmaufnahme“ (nur der Titelstreifen von Camera Raw
+  wird gelesen, um den Dateinamen zu erkennen). Danach die App einmal neu starten.
   Beenden: Rechtsklick aufs App-Symbol im Dock → Beenden.
 
 Englisches Bridge: Das rote Etikett heißt dort „Select“. Sag Claude Bescheid, dann wird das umgestellt.

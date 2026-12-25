@@ -15,6 +15,8 @@ property liveDir : ""
 property liveFile : ""
 property shotFile : ""
 property lastText : "-"
+property winBounds : ""
+property boundsAt : 0
 
 on run
 	activate
@@ -46,8 +48,6 @@ on idle
 	set t to ""
 	try
 		set t to readCameraRawTitle()
-	on error errMsg number errNum
-		if errNum is -1719 or errNum is -25211 or errNum is -1743 then set t to "!ax"
 	end try
 	if t is not lastText then
 		set lastText to t
@@ -174,40 +174,33 @@ on startLive(dirPath, openOverview)
 	set liveFile to dirPath & ".kundenauswahl-live.js"
 	set shotFile to (do shell script "mktemp -t fotogalerie-live") & ".png"
 	set lastText to "-"
-	-- einmal sofort prüfen, damit macOS gleich nach den Erlaubnissen fragt
-	try
-		tell application "System Events" to count processes
-	end try
+	set winBounds to ""
 	display notification "Die Kommentar-Übersicht folgt jetzt dem Foto in Camera Raw. Beenden: Rechtsklick auf das App-Symbol im Dock → Beenden." with title "Kommentare laufen mit"
 end startLive
 
--- Dateiname des Fotos, das gerade in Camera Raw offen ist ("" wenn keins)
+-- Dateiname des Fotos, das gerade in Camera Raw offen ist ("" wenn keins).
+-- Die Fensterposition kommt vom Fenster-Server von macOS (fenster.js), nicht über Bedienungshilfen
+-- aus Bridge – so wird Camera Raw beim Bearbeiten nicht ausgebremst. Sie wird nur alle paar
+-- Sekunden neu geholt oder wenn kein Dateiname erkannt wurde.
 on readCameraRawTitle()
-	set b to missing value
-	tell application "System Events"
-		repeat with pr in (every process whose name starts with "Adobe Bridge" or name starts with "Adobe Photoshop")
-			repeat with w in (every window of pr)
-				set n to ""
-				try
-					set n to name of w
-				end try
-				if n starts with "Camera Raw" then
-					set {ww, hh} to size of w
-					if ww > 500 and hh > 300 then
-						set {x, y} to position of w
-						set b to {x, y, ww}
-						exit repeat
-					end if
-				end if
-			end repeat
-			if b is not missing value then exit repeat
-		end repeat
-	end tell
-	if b is missing value then return ""
+	set nowS to (current application's NSDate's |date|()'s timeIntervalSince1970()) as real
+	if winBounds is "" or nowS - boundsAt > 5 then
+		set winBounds to do shell script "osascript -l JavaScript " & quoted form of ((POSIX path of (path to me)) & "Contents/Resources/werkzeug/fenster.js")
+		set boundsAt to nowS
+	end if
+	if winBounds is "" then return ""
+	if winBounds is "!sr" then
+		set winBounds to ""
+		return "!sr"
+	end if
+	set AppleScript's text item delimiters to ","
+	set {x, y, ww} to text items 1 thru 3 of winBounds
+	set AppleScript's text item delimiters to ""
 	-- nur den schmalen Titelstreifen oben im Fenster aufnehmen (dort steht z. B. „_MG_4766.CR3 (1 von 62) - Canon EOS R7“)
-	set {x, y, ww} to b
-	do shell script "screencapture -x -R" & (x as integer) & "," & (y as integer) & "," & (ww as integer) & ",34 " & quoted form of shotFile
+	do shell script "screencapture -x -R" & x & "," & y & "," & ww & ",34 " & quoted form of shotFile
 	set s to ocrFile(shotFile)
+	-- kein Dateiname erkannt: beim nächsten Mal Fensterposition neu holen
+	if s does not contain "." then set winBounds to ""
 	-- Fenster da, aber gar kein Text: meist fehlt die Erlaubnis für Bildschirmaufnahme
 	if s is "" then return "!sr"
 	return s
