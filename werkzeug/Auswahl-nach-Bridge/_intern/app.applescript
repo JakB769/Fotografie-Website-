@@ -106,13 +106,13 @@ on runTool(theLink)
 	set progress additional description to "Galerie wird geladen …"
 	repeat
 		delay 0.3
-		set st to ""
+		set stLine to ""
 		try
-			set st to do shell script "tail -n 1 " & quoted form of pf
+			set stLine to do shell script "tail -n 1 " & quoted form of pf
 		end try
-		if st starts with ("p" & tab) then
+		if stLine starts with ("p" & tab) then
 			set AppleScript's text item delimiters to tab
-			set parts to text items of st
+			set parts to text items of stLine
 			set AppleScript's text item delimiters to ""
 			try
 				set progress total steps to (item 3 of parts) as integer
