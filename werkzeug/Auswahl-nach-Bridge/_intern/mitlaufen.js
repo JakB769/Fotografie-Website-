@@ -36,9 +36,11 @@ function findWindow() {
 	return unnamed && !named ? '!sr' : null;
 }
 
+// Texterkennung im schnellen Modus: startet in Sekunden statt in einer Minute und braucht kaum Rechenleistung.
+// Für die eine Zeile im Titelstreifen reicht das (die Übersicht gleicht verwechselte Zeichen wie O/0 aus).
 function ocr(path) {
 	const req = $.VNRecognizeTextRequest.alloc.init;
-	req.setRecognitionLevel(0); // genau
+	req.setRecognitionLevel(1); // schnell
 	req.setUsesLanguageCorrection(false);
 	const handler = $.VNImageRequestHandler.alloc.initWithURLOptions($.NSURL.fileURLWithPath(path), $.NSDictionary.dictionary);
 	handler.performRequestsError($([req]), null);
@@ -57,9 +59,11 @@ function write(file, t) {
 	$(js).writeToFileAtomicallyEncodingError(file, true, 4, null);
 }
 
-function alive(pid) {
+function alive(pid) { // ohne eigenen Prozess zu starten
 	if (!pid) return true;
-	try { app.doShellScript('kill -0 ' + pid); return true; } catch (e) { return false; }
+	const ra = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid));
+	if (ra && !ra.isNil()) return !ra.terminated;
+	try { app.doShellScript('kill -0 ' + pid); return true; } catch (e) { return false; } // kein App-Prozess (z. B. Shell)
 }
 
 let lastAdobe = null; // Camera Raw oder sonst das größte Bridge/Photoshop-Fenster: dort arbeitest du
@@ -113,7 +117,7 @@ function run(argv) {
 	const shot = app.doShellScript('echo "${TMPDIR:-/tmp}"').replace(/\/?$/, '/') + 'fotogalerie-live.png'; // immer dieselbe Datei
 	const html = newestHtml(dir);
 	if (html && !argv.includes('--ohne-fenster')) openView(dir + html, dir);
-	let win = null, winAt = 0, n = 0;
+	let win = null, winAt = 0, n = 0, lastPng = null, lastT = '';
 
 	function tick() {
 		if (n++ % 5 === 0 && !alive(parent)) return stop();
@@ -131,12 +135,19 @@ function run(argv) {
 			}
 			if (win === '!sr') { t = '!sr'; win = null; }
 			else if (win) {
-				app.doShellScript('screencapture -x -R' + win.x + ',' + win.y + ',' + win.w + ',34 ' + shot);
-				t = ocr(shot);
-				if (t.indexOf('.') < 0) win = null; // kein Dateiname: Fenster beim nächsten Mal neu suchen
-				if (t === '') t = '!sr'; // Fenster da, aber gar kein Text: Erlaubnis Bildschirmaufnahme fehlt
+				// nur die Mitte des Titelstreifens (dort steht der Dateiname): kleineres Bild, weniger Arbeit
+				const cw = Math.round(win.w * 0.6), cx = win.x + Math.round((win.w - cw) / 2);
+				app.doShellScript('screencapture -x -t png -R' + cx + ',' + win.y + ',' + cw + ',34 ' + shot);
+				const png = $.NSData.dataWithContentsOfFile(shot);
+				if (lastPng && png && !png.isNil() && png.isEqualToData(lastPng)) t = lastT; // Bild unverändert: keine Texterkennung nötig
+				else {
+					t = ocr(shot);
+					if (t.indexOf('.') < 0) win = null; // kein Dateiname: Fenster beim nächsten Mal neu suchen
+					if (t === '') t = '!sr'; // Fenster da, aber gar kein Text: Erlaubnis Bildschirmaufnahme fehlt
+					lastPng = (png && !png.isNil() && t.indexOf('.') >= 0) ? png : null; lastT = t;
+				}
 			}
-		} catch (e) { t = ''; win = null; }
+		} catch (e) { t = ''; win = null; lastPng = null; }
 		write(file, t);
 	}
 	function stop() {
@@ -150,6 +161,8 @@ function run(argv) {
 	}
 	ObjC.registerSubclass({ name: 'FKTicker', methods: { 'tick:': { types: ['void', ['id']], implementation: function (timer) { try { tick(); } catch (e) {} } } } });
 	const ticker = $.FKTicker.alloc.init;
-	$.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(1.0, ticker, 'tick:', null, true);
+	const timer = $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(1.0, ticker, 'tick:', null, true);
+	timer.setTolerance(0.3); // macOS darf Weckzeiten bündeln: spart Energie
+	try { tick(); } catch (e) {} // gleich beim Start, nicht erst nach der ersten Sekunde
 	$.NSApplication.sharedApplication.run;
 }
