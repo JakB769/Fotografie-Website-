@@ -18,17 +18,20 @@ app.includeStandardAdditions = true;
 // {x,y,w,h,pid} des Camera-Raw-Fensters, "!sr" wenn macOS keine Fensternamen verrät (Erlaubnis fehlt), sonst null
 function findWindow() {
 	const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0))) || [];
-	let best = null, unnamed = false, named = false;
+	let best = null, unnamed = false, named = false, biggest = null;
 	for (const w of list) {
 		const owner = w.kCGWindowOwnerName || '', name = w.kCGWindowName, b = w.kCGWindowBounds || {};
 		if (!/^Adobe (Bridge|Photoshop)/.test(owner) || ![0, 8].includes(w.kCGWindowLayer || 0)) continue; // 8 = modales Fenster: so liegt Camera Raw, wenn Bridge vorne ist
 		if (b.Width < 500 || b.Height < 300) continue;
+		const r = { x: Math.round(b.X), y: Math.round(b.Y), w: Math.round(b.Width), h: Math.round(b.Height), pid: w.kCGWindowOwnerPID };
+		if (!biggest || r.w * r.h > biggest.w * biggest.h) biggest = r; // größtes Adobe-Fenster (auch ohne Namen bekannt)
 		if (name === undefined || name === null) { unnamed = true; continue; }
 		named = true;
 		if (!/^Camera Raw/.test(name)) continue;
 		if (!best || b.Width * b.Height > best.w * best.h)
 			best = { x: Math.round(b.X), y: Math.round(b.Y), w: Math.round(b.Width), h: Math.round(b.Height), pid: w.kCGWindowOwnerPID };
 	}
+	lastAdobe = best || biggest;
 	if (best) return best;
 	return unnamed && !named ? '!sr' : null;
 }
@@ -59,6 +62,7 @@ function alive(pid) {
 	try { app.doShellScript('kill -0 ' + pid); return true; } catch (e) { return false; }
 }
 
+let lastAdobe = null; // Camera Raw oder sonst das größte Bridge/Photoshop-Fenster: dort arbeitest du
 // ---- Übersichtsfenster ----
 let view = null, webv = null, placedOnce = false;
 function screens() {
@@ -93,7 +97,7 @@ function openView(html, dir) {
 	webv.loadFileURLAllowingReadAccessToURL($.NSURL.fileURLWithPath(html), $.NSURL.fileURLWithPath(dir));
 	// weg vom Camera-Raw-Bildschirm; ist Camera Raw noch nicht offen: weg vom Bildschirm mit der Maus
 	const acr = findWindow(), m = $.NSEvent.mouseLocation;
-	const busy = (acr && acr !== '!sr' && screenOfCG(acr)) || screens().find(s => contains(s, m.x, m.y));
+	const busy = (lastAdobe && screenOfCG(lastAdobe)) || screens().find(s => contains(s, m.x, m.y));
 	if (!placeAwayFrom(busy)) view.orderFrontRegardless;
 }
 
@@ -120,8 +124,8 @@ function run(argv) {
 			if (!win || now - winAt > 5000) {
 				win = findWindow(); winAt = now;
 				// Übersicht auf den anderen Bildschirm, falls sie dort liegt, wo Camera Raw ist
-				if (view && win && win !== '!sr') {
-					const acr = screenOfCG(win);
+				if (view && lastAdobe) {
+					const acr = screenOfCG(lastAdobe);
 					if (acr && (!placedOnce || sameScreen(view.screen, acr))) { placeAwayFrom(acr); placedOnce = true; }
 				}
 			}
