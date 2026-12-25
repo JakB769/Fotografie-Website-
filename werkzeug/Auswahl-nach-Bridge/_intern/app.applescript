@@ -1,31 +1,78 @@
 -- Auswahl nach Bridge (Mac-App)
--- Wird vom Knopf „In Bridge öffnen“ auf der Galerie-Seite gestartet (Link fotogalerie-bridge://open?g=CODE)
--- oder direkt per Doppelklick (fragt dann nach dem Kundenlink).
+-- * Knopf „In Bridge öffnen“ auf der Galerie-Seite (Link fotogalerie-bridge://open?g=CODE)
+--   oder Doppelklick: holt Sterne, Auswahl und Kommentare des Kunden in deine Original-Fotos.
+-- * „Kommentare mitlaufen“: Die Kommentar-Übersicht im Browser zeigt immer das Foto,
+--   das gerade in Camera Raw offen ist. Dazu liest die App den Dateinamen oben im
+--   Camera-Raw-Fenster per Texterkennung (macOS Vision) – nur diesen schmalen Streifen.
+-- Wird als „bleibt offen“-Programm gebaut (osacompile -s).
+use AppleScript version "2.4"
+use framework "Foundation"
+use framework "Vision"
+use scripting additions
+
 property bundleID : "at.jakobberger.auswahl-nach-bridge"
+property liveDir : ""
+property liveFile : ""
+property shotFile : ""
+property lastText : "-"
 
 on run
 	activate
-	try
-		set theLink to text returned of (display dialog "Kundenlink der Galerie einfügen:" default answer "" with title "Auswahl nach Bridge")
-	on error
-		return
-	end try
-	runTool(theLink)
+	set r to display dialog "Was möchtest du machen?" buttons {"Abbrechen", "Nur Kommentare mitlaufen", "Kundenauswahl holen"} default button 3 with title "Auswahl nach Bridge"
+	if button returned of r is "Kundenauswahl holen" then
+		try
+			set theLink to text returned of (display dialog "Kundenlink der Galerie einfügen:" default answer "" with title "Auswahl nach Bridge")
+		on error
+			quitIfIdle()
+			return
+		end try
+		runTool(theLink)
+	else if button returned of r is "Nur Kommentare mitlaufen" then
+		set d to chooseDir("In welchem Ordner liegen die Fotos (und die Kundenauswahl-Übersicht)?")
+		if d is "" then
+			quitIfIdle()
+			return
+		end if
+		startLive(d, true)
+	end if
 end run
 
 on open location theURL
 	runTool(theURL)
 end open location
 
-on runTool(theLink)
-	activate
-	-- zuletzt benutzten Ordner vorschlagen
+on idle
+	if liveDir is "" then return 5
+	set t to ""
+	try
+		set t to readCameraRawTitle()
+	on error errMsg number errNum
+		if errNum is -1719 or errNum is -25211 or errNum is -1743 then set t to "!ax"
+	end try
+	if t is not lastText then
+		set lastText to t
+	end if
+	writeLive(lastText)
+	return 1
+end idle
+
+on quit
+	set liveDir to ""
+	set liveFile to ""
+	continue quit
+end quit
+
+on quitIfIdle()
+	if liveDir is "" then tell me to quit
+end quitIfIdle
+
+on chooseDir(thePrompt)
 	set defLoc to missing value
 	try
 		set lastDir to do shell script "defaults read " & bundleID & " lastDir"
 		set defLoc to (POSIX file lastDir) as alias
 	end try
-	set thePrompt to "Wo liegen die Original-Fotos (RAW oder JPG) zu dieser Galerie?"
+	activate
 	try
 		if defLoc is missing value then
 			set theFolder to choose folder with prompt thePrompt
@@ -33,12 +80,21 @@ on runTool(theLink)
 			set theFolder to choose folder with prompt thePrompt default location defLoc
 		end if
 	on error
-		return
+		return ""
 	end try
 	set dirPath to POSIX path of theFolder
 	try
 		do shell script "defaults write " & bundleID & " lastDir " & quoted form of dirPath
 	end try
+	return dirPath
+end chooseDir
+
+on runTool(theLink)
+	set dirPath to chooseDir("Wo liegen die Original-Fotos (RAW oder JPG) zu dieser Galerie?")
+	if dirPath is "" then
+		quitIfIdle()
+		return
+	end if
 
 	set toolDir to (POSIX path of (path to me)) & "Contents/Resources/werkzeug/"
 	set pf to do shell script "mktemp -t fotogalerie-bridge"
@@ -76,6 +132,7 @@ on runTool(theLink)
 	try
 		set msg to do shell script "cat " & quoted form of (pf & ".msg")
 	end try
+	set ok to (msg starts with "Fertig")
 	if msg is "" then
 		set logText to ""
 		try
@@ -87,5 +144,101 @@ on runTool(theLink)
 		do shell script "rm -f " & quoted form of pf & " " & quoted form of (pf & ".msg") & " " & quoted form of (pf & ".log")
 	end try
 	activate
-	display dialog msg buttons {"OK"} default button 1 with title "Auswahl nach Bridge"
+	if ok then
+		set r to display dialog msg & return & return & "Tipp: „Kommentare mitlaufen“ – die Übersicht zeigt dann immer das Foto, das gerade in Camera Raw offen ist." buttons {"Schließen", "Kommentare mitlaufen"} default button 2 with title "Auswahl nach Bridge"
+		if button returned of r is "Kommentare mitlaufen" then
+			startLive(dirPath, false)
+			return
+		end if
+	else
+		display dialog msg buttons {"OK"} default button 1 with title "Auswahl nach Bridge"
+	end if
+	quitIfIdle()
 end runTool
+
+on startLive(dirPath, openOverview)
+	if dirPath does not end with "/" then set dirPath to dirPath & "/"
+	if openOverview then
+		set html to ""
+		try
+			set html to do shell script "cd " & quoted form of dirPath & " && ls -t Kundenauswahl*.html | head -n 1"
+		end try
+		if html is "" then
+			display dialog "In diesem Ordner gibt es noch keine Kundenauswahl-Übersicht. Bitte zuerst „Kundenauswahl holen“ (oder auf der Galerie-Seite „In Bridge öffnen“)." buttons {"OK"} default button 1 with title "Auswahl nach Bridge"
+			quitIfIdle()
+			return
+		end if
+		do shell script "open " & quoted form of (dirPath & html)
+	end if
+	set liveDir to dirPath
+	set liveFile to dirPath & ".kundenauswahl-live.js"
+	set shotFile to (do shell script "mktemp -t fotogalerie-live") & ".png"
+	set lastText to "-"
+	-- einmal sofort prüfen, damit macOS gleich nach den Erlaubnissen fragt
+	try
+		tell application "System Events" to count processes
+	end try
+	display notification "Die Kommentar-Übersicht folgt jetzt dem Foto in Camera Raw. Beenden: Rechtsklick auf das App-Symbol im Dock → Beenden." with title "Kommentare laufen mit"
+end startLive
+
+-- Dateiname des Fotos, das gerade in Camera Raw offen ist ("" wenn keins)
+on readCameraRawTitle()
+	set b to missing value
+	tell application "System Events"
+		repeat with pr in (every process whose name starts with "Adobe Bridge" or name starts with "Adobe Photoshop")
+			repeat with w in (every window of pr)
+				set n to ""
+				try
+					set n to name of w
+				end try
+				if n starts with "Camera Raw" then
+					set {ww, hh} to size of w
+					if ww > 500 and hh > 300 then
+						set {x, y} to position of w
+						set b to {x, y, ww}
+						exit repeat
+					end if
+				end if
+			end repeat
+			if b is not missing value then exit repeat
+		end repeat
+	end tell
+	if b is missing value then return ""
+	-- nur den schmalen Titelstreifen oben im Fenster aufnehmen (dort steht z. B. „_MG_4766.CR3 (1 von 62) - Canon EOS R7“)
+	set {x, y, ww} to b
+	do shell script "screencapture -x -R" & (x as integer) & "," & (y as integer) & "," & (ww as integer) & ",34 " & quoted form of shotFile
+	set s to ocrFile(shotFile)
+	-- Fenster da, aber gar kein Text: meist fehlt die Erlaubnis für Bildschirmaufnahme
+	if s is "" then return "!sr"
+	return s
+end readCameraRawTitle
+
+on ocrFile(p)
+	set u to current application's |NSURL|'s fileURLWithPath:p
+	set req to current application's VNRecognizeTextRequest's alloc()'s init()
+	req's setRecognitionLevel:0 -- genau
+	req's setUsesLanguageCorrection:false
+	set h to current application's VNImageRequestHandler's alloc()'s initWithURL:u options:(current application's NSDictionary's dictionary())
+	h's performRequests:{req} |error|:(missing value)
+	set res to req's results()
+	if res is missing value then return ""
+	set out to {}
+	repeat with r in (res as list)
+		set c to (r's topCandidates:1)
+		if (c's |count|()) > 0 then set end of out to ((c's firstObject())'s |string|()) as text
+	end repeat
+	set AppleScript's text item delimiters to " "
+	set s to out as text
+	set AppleScript's text item delimiters to ""
+	return s
+end ocrFile
+
+on writeLive(t)
+	if liveFile is "" then return
+	set ts to ((current application's NSDate's |date|()'s timeIntervalSince1970()) as real) * 1000
+	set jd to current application's NSJSONSerialization's dataWithJSONObject:{t:t, ts:ts} options:0 |error|:(missing value)
+	if jd is missing value then return
+	set js to (current application's NSString's alloc()'s initWithData:jd encoding:4) as text
+	set s to current application's NSString's stringWithString:("window.__live&&window.__live(" & js & ");")
+	s's writeToFile:liveFile atomically:true encoding:4 |error|:(missing value)
+end writeLive

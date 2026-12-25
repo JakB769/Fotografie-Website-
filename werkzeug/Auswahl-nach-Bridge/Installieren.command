@@ -8,7 +8,7 @@ PB=/usr/libexec/PlistBuddy
 echo "Installiere „Auswahl nach Bridge“ …"
 mkdir -p "$HOME/Applications"
 rm -rf "$APP"
-osacompile -o "$APP" _intern/app.applescript
+osacompile -s -o "$APP" _intern/app.applescript
 mkdir -p "$APP/Contents/Resources/werkzeug"
 cp -R _intern/auswahl-nach-bridge.pl _intern/lib "$APP/Contents/Resources/werkzeug/"
 PL="$APP/Contents/Info.plist"
